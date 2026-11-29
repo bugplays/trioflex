@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="auto">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f1117" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Trioflex — Any AI, Side by Side.</title>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/icon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <!-- 极简全局状态微条（隐藏栏恢复 + 手机栏切换 + 额度刷新 + 主题切换） -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span class="brand-title">Trioflex</span>
+          <span class="brand-slogan" title="Up to three panels. Any AI in each.">— Any AI, Side by Side.</span>
+          <button id="version-badge" type="button" class="pill pill-muted version-badge hidden" title="点击复制版本信息"></button>
+          <button id="host-badge" type="button" class="pill pill-muted host-badge-btn" title="点击切换连接的服务器">连接中…</button>
+          <div id="view-mode-seg" class="view-mode-seg" role="group" aria-label="分栏视图模式">
+            <button type="button" data-view-mode="provider" data-i18n="nav.byProvider" class="view-mode-btn active" title="按模型分三栏（Claude / Gemini / Codex）">按模型</button>
+            <button type="button" data-view-mode="machine" data-i18n="nav.byMachine" class="view-mode-btn" title="按机器分栏（Studio / Mini / MacBook）">按机器</button>
+          </div>
+          <div id="hidden-restore-bar" class="hidden-restore-bar"></div>
+        </div>
+
+        <!-- 顶栏常驻权限审批提醒（不处理不消失，点击直达目标栏和 Tab） -->
+        <div id="approval-banner" class="approval-banner hidden"></div>
+
+        <!-- 顶栏机器忙闲状态条（闲着时醒目提醒继续派活，干活中低调不打扰） -->
+        <div id="machine-status-bar" class="machine-status-bar hidden" aria-label="机器工作状态"></div>
+
+        <!-- 顶栏网络与服务连接状态胶囊（正常时隐藏，弱网/断网/本机离线时清晰告知用户） -->
+        <div id="network-status-pill" class="network-status-pill hidden" role="status" aria-live="polite"></div>
+
+        <!-- 窄屏/手机三栏切换 -->
+        <nav id="mobile-switcher" class="mobile-switcher" aria-label="切换模型栏">
+          <button type="button" data-provider="claude" class="mobile-tab active">Claude</button>
+          <button type="button" data-provider="gemini" class="mobile-tab">Gemini</button>
+          <button type="button" data-provider="codex" class="mobile-tab">Codex</button>
+        </nav>
+
+        <div class="topbar-right">
+          <button id="btn-stats" type="button" data-i18n="nav.stats" class="icon-btn stats-btn" title="查看每日 AI 战绩、并行加速倍率与项目投入分布">⚡ 战绩</button>
+          <button id="btn-later" type="button" class="icon-btn later-btn" title="待我处理：聚合待审批权限、刚跑完待验收任务与 Later 稍后处理">
+            <span data-i18n="nav.inbox">🔔 待处理</span>
+            <span id="later-count-badge" class="later-count-badge hidden">0</span>
+          </button>
+          <button id="btn-auth" type="button" data-i18n="nav.accounts" class="icon-btn" title="查看三家登录状态、登出或切换账号">账号</button>
+          <button id="btn-reset-layout" type="button" data-i18n="nav.resetLayout" class="icon-btn" title="恢复默认均分布局并退出最大化 (⌘0)">重置布局</button>
+          <button id="btn-refresh-quotas" type="button" data-i18n="nav.refresh" class="icon-btn" title="刷新三家剩余额度与项目列表">刷新</button>
+          <button id="btn-theme" type="button" data-i18n="nav.appearance" class="icon-btn" title="外观主题与对话字号设置">外观</button>
+          <button id="btn-settings" type="button" data-i18n="nav.settings" class="icon-btn" title="通用设置、本机 CLI 检测与项目目录">设置</button>
+        </div>
+      </header>
+
+      <!-- 三栏主舞台 -->
+      <main id="columns-container" class="columns-container"></main>
+    </div>
+
+    <!-- 新建项目 Tab 弹窗 -->
+    <div id="modal-new-tab" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-new-tab-title">
+      <div class="modal-card modal-card-wide">
+        <div class="modal-header">
+          <h2 id="modal-new-tab-title">新建项目 Tab</h2>
+          <button type="button" class="modal-close" data-close-modal="modal-new-tab" aria-label="关闭">✕</button>
+        </div>
+        <form id="form-new-tab" class="modal-body">
+          <input type="hidden" id="new-tab-provider" />
+          <div class="field-row hidden" id="new-tab-provider-row">
+            <label data-i18n="newTab.provider">选择 AI</label>
+            <div class="segmented" id="new-tab-provider-seg">
+              <button type="button" data-provider="claude" class="seg-btn">Claude</button>
+              <button type="button" data-provider="gemini" class="seg-btn">Gemini</button>
+              <button type="button" data-provider="codex" class="seg-btn">Codex</button>
+            </div>
+          </div>
+          <div class="field-row">
+            <label data-i18n="newTab.mode">模式</label>
+            <div class="segmented" id="new-tab-mode-seg">
+              <button type="button" data-mode="project" data-i18n="newTab.modeProject" class="seg-btn active">开发项目</button>
+              <button type="button" data-mode="chat" data-i18n="newTab.modeChat" class="seg-btn">纯聊天（Chat）</button>
+            </div>
+          </div>
+
+          <div id="new-tab-chat-hint" data-i18n="newTab.chatHint" class="chat-mode-hint hidden">
+            纯聊天模式：不绑定任何项目目录，三家 AI 均只对话不改文件，照样支持多轮续聊、发图片与跨栏转发。
+          </div>
+
+          <div class="field-row" id="new-tab-machine-row">
+            <label data-i18n="newTab.machine">1. 跑在哪台机器</label>
+            <div class="segmented" id="new-tab-machine-seg">
+              <button type="button" data-machine="studio" class="seg-btn">Studio</button>
+              <button type="button" data-machine="mini" class="seg-btn">Mini</button>
+              <button type="button" data-machine="macbook" class="seg-btn hidden">MacBook（本机）</button>
+            </div>
+          </div>
+
+          <div class="field-row" id="new-tab-project-row">
+            <label for="new-tab-project-select" data-i18n="newTab.project">2. 选择项目</label>
+            <div class="inline-row">
+              <select id="new-tab-project-select" style="flex:1;min-width:0"></select>
+              <button type="button" id="btn-toggle-quick-project" data-i18n="newTab.quickProject" class="btn-secondary">＋ 新项目</button>
+            </div>
+            <div class="path-preview-line">
+              <span id="new-tab-path-preview" class="path-preview-text">目录：—</span>
+              <button type="button" id="btn-edit-custom-path" class="link-btn">改路径</button>
+            </div>
+          </div>
+
+          <!-- 快速新建项目内联面板 -->
+          <div id="quick-project-box" class="quick-project-box hidden">
+            <div class="quick-project-head">
+              <span id="quick-project-title">快速新建项目</span>
+              <button type="button" id="btn-cancel-quick-project" class="tiny-btn">收起</button>
+            </div>
+            <div class="field-row">
+              <label for="quick-project-name">项目文件夹名（英文 / 数字 / 短横线）</label>
+              <input id="quick-project-name" type="text" placeholder="例如：my-new-app" autocomplete="off" />
+            </div>
+            <div class="quick-project-radios">
+              <label class="radio-opt">
+                <input type="radio" name="quick-project-layout" value="standard" checked />
+                <span>标准结构（code/ + docs/ + git init）</span>
+              </label>
+              <label class="radio-opt">
+                <input type="radio" name="quick-project-layout" value="single" />
+                <span>单目录（直接一个文件夹）</span>
+              </label>
+            </div>
+            <div class="quick-project-footer">
+              <span id="quick-project-preview" class="path-preview-text">将创建：~/Projects/…</span>
+              <button type="button" id="btn-create-quick-project" class="btn-primary">创建目录并使用</button>
+            </div>
+          </div>
+
+          <div class="field-grid">
+            <div class="field-row">
+              <label for="new-tab-title" data-i18n="newTab.title">3. 标签名称</label>
+              <input id="new-tab-title" type="text" placeholder="例如：trio" required />
+            </div>
+            <div class="field-row">
+              <label for="new-tab-model" data-i18n="newTab.model">默认模型</label>
+              <select id="new-tab-model"></select>
+            </div>
+          </div>
+
+          <div class="field-row" id="new-tab-session-row">
+            <label for="new-tab-session-select" data-i18n="newTab.session">4. 接着聊还是新开</label>
+            <select id="new-tab-session-select">
+              <option value="">（开启全新会话）</option>
+            </select>
+          </div>
+
+          <details id="new-tab-advanced" class="advanced-box">
+            <summary>高级选项（手动改路径 / 粘贴旧会话 ID）</summary>
+            <div class="advanced-body">
+              <div class="field-row">
+                <label for="new-tab-path">自定义项目路径</label>
+                <input id="new-tab-path" type="text" placeholder="~/Projects/my-app" required />
+              </div>
+              <div class="field-row">
+                <label for="new-tab-session">手动粘贴旧会话 ID（可选）</label>
+                <input id="new-tab-session" type="text" placeholder="粘贴已有 session_id / conversation_id / threadId，创建后自动载入历史" />
+              </div>
+            </div>
+          </details>
+
+          <div class="modal-footer">
+            <button type="button" class="btn-secondary" data-i18n="newTab.cancel" data-close-modal="modal-new-tab">取消</button>
+            <button type="submit" class="btn-primary" data-i18n="newTab.create">创建并进入</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 账号管理弹窗（登录 / 登出 / 切换账号） -->
+    <div id="modal-auth" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-auth-title">
+      <div class="modal-card modal-card-wide">
+        <div class="modal-header">
+          <h2 id="modal-auth-title">账号管理（登录 / 登出 / 切换账号）</h2>
+          <button type="button" class="modal-close" data-close-modal="modal-auth" aria-label="关闭">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="auth-toolbar">
+            <div class="segmented" id="auth-machine-seg" style="min-width:200px">
+              <button type="button" data-machine="studio" class="seg-btn">Studio</button>
+              <button type="button" data-machine="mini" class="seg-btn">Mini</button>
+              <button type="button" data-machine="macbook" class="seg-btn hidden">MacBook（本机）</button>
+            </div>
+            <button type="button" id="btn-auth-refresh" class="btn-secondary">刷新状态</button>
+          </div>
+          <div id="auth-cards" class="auth-cards"></div>
+          <div id="auth-flow-box" class="auth-flow-box hidden"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 外观、字号与字体设置弹层 -->
+    <div id="appearance-popover" class="popover appearance-popover hidden">
+      <div class="popover-title" data-i18n="appearance.theme">主题颜色</div>
+      <div class="segmented seg-3" id="theme-seg">
+        <button type="button" data-theme-val="auto" data-i18n="appearance.auto" class="seg-btn">跟随系统</button>
+        <button type="button" data-theme-val="light" data-i18n="appearance.light" class="seg-btn">浅色</button>
+        <button type="button" data-theme-val="dark" data-i18n="appearance.dark" class="seg-btn">深色</button>
+      </div>
+      <div class="popover-title" style="margin-top:8px" data-i18n="appearance.fontSize">对话字号</div>
+      <div class="segmented seg-4" id="fontsize-seg">
+        <button type="button" data-font-val="sm" data-i18n="appearance.sm" class="seg-btn">小</button>
+        <button type="button" data-font-val="md" data-i18n="appearance.md" class="seg-btn">标准</button>
+        <button type="button" data-font-val="lg" data-i18n="appearance.lg" class="seg-btn">大</button>
+        <button type="button" data-font-val="xl" data-i18n="appearance.xl" class="seg-btn">超大</button>
+      </div>
+      <div class="popover-title" style="margin-top:8px" data-i18n="appearance.fontFamily">对话字体</div>
+      <div class="segmented seg-3" id="fontfamily-seg">
+        <button type="button" data-fontfamily-val="sans" data-i18n="appearance.fontSans" class="seg-btn active">默认</button>
+        <button type="button" data-fontfamily-val="serif" data-i18n="appearance.fontSerif" class="seg-btn">衬线</button>
+        <button type="button" data-fontfamily-val="mono" data-i18n="appearance.fontMono" class="seg-btn">等宽</button>
+      </div>
+    </div>
+
+    <!-- 已关闭 Tab 找回弹层 -->
+    <div id="closed-popover" class="popover hidden"></div>
+
+    <!-- 跨栏转发浮动菜单（选中文本 / 右键 / 消息按钮共用） -->
+    <div id="forward-menu" class="popover forward-menu hidden"></div>
+
+    <!-- 顶部项目 Tab 右键菜单 -->
+    <div id="tab-context-menu" class="popover tab-context-menu hidden"></div>
+
+    <!-- 顶栏切换服务器地址弹层 -->
+    <div id="host-switcher-popover" class="popover host-switcher-popover hidden"></div>
+
+    <!-- 项目属性查看 / 编辑弹窗 -->
+    <div id="modal-tab-props" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-tab-props-title">
+      <div class="modal-card modal-card-wide">
+        <div class="modal-header">
+          <h2 id="modal-tab-props-title">项目属性</h2>
+          <button type="button" class="modal-close" data-close-modal="modal-tab-props" aria-label="关闭">✕</button>
+        </div>
+        <form id="form-tab-props" class="modal-body">
+          <div class="field-grid">
+            <div class="field-row">
+              <label for="tab-props-title">标签名称</label>
+              <input id="tab-props-title" type="text" required />
+            </div>
+            <div class="field-row">
+              <label for="tab-props-model">默认模型</label>
+              <select id="tab-props-model"></select>
+            </div>
+          </div>
+
+          <div id="tab-props-grid" class="props-grid"></div>
+
+          <div class="field-row">
+            <label>项目目录</label>
+            <div class="props-code-row">
+              <code id="tab-props-path" class="props-code"></code>
+              <button type="button" id="btn-copy-props-path" class="tiny-btn">复制</button>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <label>当前会话 ID</label>
+            <div class="props-code-row">
+              <code id="tab-props-session" class="props-code"></code>
+              <button type="button" id="btn-copy-props-session" class="tiny-btn">复制</button>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn-secondary" data-close-modal="modal-tab-props">关闭</button>
+            <button type="submit" class="btn-primary">保存修改</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 通用设置与环境检测弹窗（三标签分页，支持任意多模型与多机器） -->
+    <div id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-settings-title">
+      <div class="modal-card modal-card-wide">
+        <div class="modal-header">
+          <h2 id="modal-settings-title" data-i18n="settings.title">通用设置与本机环境</h2>
+          <button type="button" class="modal-close" data-close-modal="modal-settings" aria-label="关闭">✕</button>
+        </div>
+        <div class="settings-tabs" id="settings-tabs" role="tablist">
+          <button type="button" class="settings-tab-btn active" data-settings-tab="general" role="tab">常规与环境</button>
+          <button type="button" class="settings-tab-btn" data-settings-tab="models" role="tab">AI 模型</button>
+          <button type="button" class="settings-tab-btn" data-settings-tab="machines" role="tab">远程机器</button>
+        </div>
+        <form id="form-settings" class="modal-body">
+          <div class="settings-pane" data-settings-pane="general">
+            <div class="field-row">
+              <label data-i18n="settings.cliLabel">本机 CLI 检测（只装 1 家也能立即使用）</label>
+              <div id="settings-cli-list" class="settings-cli-list"></div>
+            </div>
+
+            <div class="field-grid">
+              <div class="field-row">
+                <label for="settings-language" data-i18n="settings.language">界面语言</label>
+                <select id="settings-language">
+                  <option value="zh-CN">简体中文</option>
+                  <option value="en">English</option>
+                </select>
+              </div>
+              <div class="field-row">
+                <label for="settings-timezone" data-i18n="settings.timezone">时间显示时区</label>
+                <select id="settings-timezone">
+                  <option value="auto" data-i18n="settings.tzAuto">跟随系统时区（推荐）</option>
+                  <option value="America/Edmonton">卡尔加里 / Edmonton (UTC-6)</option>
+                  <option value="Asia/Shanghai">中国标准时间 (UTC+8)</option>
+                  <option value="America/Los_Angeles">美西 / Los Angeles</option>
+                  <option value="America/New_York">美东 / New York</option>
+                  <option value="UTC">UTC</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field-row">
+              <label for="settings-project-roots" data-i18n="settings.projectRoots">项目扫描目录（每行一个，支持 ~/Projects）</label>
+              <textarea id="settings-project-roots" rows="3" placeholder="~/Projects&#10;~/Code"></textarea>
+            </div>
+
+            <div class="field-row">
+              <label for="settings-access-token">远程访问口令（可选，本机自动免密，手机/远程访问输入一次记 30 天）</label>
+              <div class="inline-row">
+                <input
+                  id="settings-access-token"
+                  type="password"
+                  style="flex:1"
+                  placeholder="未设置（留空表示不启用口令）"
+                  autocomplete="new-password"
+                />
+                <label id="settings-access-token-clear-wrap" class="checkbox-opt hidden" style="margin:0;white-space:nowrap">
+                  <input type="checkbox" id="settings-clear-access-token" />
+                  <span>清除口令</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="field-row">
+              <label class="checkbox-opt">
+                <input type="checkbox" id="settings-acc" />
+                <span data-i18n="settings.accLabel">启用 ACC 项目分工联动（仅限已安装本地 acc 命令的高级用户）</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="settings-pane hidden" data-settings-pane="models">
+            <div class="field-row">
+              <label>自定义 AI 模型（Ollama / DeepSeek / Grok / OpenRouter 等 OpenAI 兼容接口）</label>
+              <div id="settings-custom-list" class="settings-cli-list"></div>
+              <div class="custom-model-adder">
+                <div class="field-grid">
+                  <select id="custom-preset" title="快速填入常见平台模板">
+                    <option value="ollama">模板：Ollama（本机免费离线）</option>
+                    <option value="lmstudio">模板：LM Studio（本机）</option>
+                    <option value="deepseek">模板：DeepSeek</option>
+                    <option value="grok">模板：xAI Grok</option>
+                    <option value="openrouter">模板：OpenRouter</option>
+                    <option value="kimi">模板：Kimi / Moonshot</option>
+                    <option value="openai">模板：OpenAI API</option>
+                    <option value="other">模板：自定义兼容接口</option>
+                  </select>
+                  <input id="custom-label" type="text" placeholder="显示名，如：Ollama Llama 3.3" />
+                </div>
+                <div class="field-grid">
+                  <input id="custom-baseurl" type="text" placeholder="接口地址，如：http://127.0.0.1:11434/v1" />
+                  <input id="custom-model" type="text" placeholder="模型 ID，如：llama3.3 / deepseek-chat" />
+                </div>
+                <div class="inline-row">
+                  <input id="custom-apikey" type="password" style="flex:1" placeholder="API Key（本机 Ollama 留空即可；仅存本机 config.json）" autocomplete="off" />
+                  <button type="button" id="btn-add-custom-model" class="btn-secondary">＋ 添加模型</button>
+                  <button type="button" id="btn-open-custom-col" class="btn-secondary">打开该栏</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-pane hidden" data-settings-pane="machines">
+            <div class="field-row">
+              <label>远程机器（SSH，可选：添加其他 Mac 或 Linux 服务器）</label>
+              <div id="settings-machines-list" class="settings-cli-list"></div>
+              <div class="custom-model-adder">
+                <div class="field-grid">
+                  <input id="machine-name" type="text" placeholder="显示名，如：公司服务器 / GPU 主机" />
+                  <input id="machine-ssh-host" type="text" placeholder="SSH 别名或 user@ip，如：ubuntu@100.x.x.x" />
+                </div>
+                <div class="inline-row">
+                  <span class="muted small" style="flex:1">需先在终端配好 SSH 免密登录（ssh-copy-id）</span>
+                  <button type="button" id="btn-test-new-machine" class="btn-secondary">测试 SSH</button>
+                  <button type="button" id="btn-add-machine" class="btn-secondary">＋ 添加机器</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn-secondary" data-i18n="settings.cancel" data-close-modal="modal-settings">取消</button>
+            <button type="submit" class="btn-primary" data-i18n="settings.save">保存设置</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 通用列切换 / 添加窗口浮层 -->
+    <div id="column-picker-popover" class="popover hidden" role="menu"></div>
+
+    <!-- 待处理（审批 / 刚完成 / 异常 / 备忘）右侧滑出抽屉 -->
+    <aside id="later-drawer" class="later-drawer hidden" aria-label="Inbox / 待处理列表">
+      <div class="later-drawer-header">
+        <div class="later-drawer-title">
+          <span data-i18n="nav.inbox">🔔 待处理</span>
+          <span id="later-drawer-badge" class="later-count-badge">0</span>
+        </div>
+        <div class="later-filter-seg" id="later-filter-seg">
+          <button type="button" class="seg-btn active" data-later-filter="pending" data-i18n="inbox.tabAll">全部</button>
+          <button type="button" class="seg-btn" data-later-filter="later" data-i18n="inbox.tabSaved">备忘</button>
+          <button type="button" class="seg-btn" data-later-filter="done" data-i18n="inbox.tabDone">已完成</button>
+        </div>
+        <button type="button" id="btn-close-later" class="modal-close" aria-label="关闭">✕</button>
+      </div>
+      <form id="form-later-add" class="later-add-bar">
+        <textarea id="later-add-input" rows="2" placeholder="随手记一条待办或复查提醒…（⌘Enter 保存）"></textarea>
+        <button type="submit" class="btn-primary" data-i18n="inbox.saveBtn">＋ 存入</button>
+      </form>
+      <div class="later-prefix-bar">
+        <div class="later-prefix-row">
+          <span class="muted small" data-i18n="inbox.prefixLabel">送出前缀</span>
+          <select id="later-prefix-preset" class="mini-select" style="flex:1">
+            <option value="confirm" data-i18n="inbox.prefixConfirm">先确认再动手（默认）</option>
+            <option value="review" data-i18n="inbox.prefixReview">请复查 / 给意见</option>
+            <option value="execute" data-i18n="inbox.prefixExecute">直接开始做</option>
+            <option value="none" data-i18n="inbox.prefixNone">不加前缀（仅原文）</option>
+            <option value="custom" data-i18n="inbox.prefixCustom">自定义一句话…</option>
+          </select>
+        </div>
+        <input id="later-prefix-custom" type="text" class="later-prefix-input hidden" placeholder="输入你想加在前面的自定义引导语…" />
+      </div>
+      <div id="later-list" class="later-list"></div>
+    </aside>
+
+    <!-- 战绩与工作量统计仪表盘弹窗 -->
+    <div id="modal-stats" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="AI 战绩统计">
+      <div class="modal-card stats-modal">
+        <div class="modal-header stats-modal-header">
+          <div class="stats-title-group">
+            <h3 data-i18n="stats.title">⚡ 战绩面板</h3>
+            <span id="stats-datetime" class="pill pill-muted stats-datetime"></span>
+            <div id="stats-range-seg" class="stats-pill-seg">
+              <button type="button" class="stats-seg-btn active" data-stats-range="today" data-i18n="stats.today">今天</button>
+              <button type="button" class="stats-seg-btn" data-stats-range="7d" data-i18n="stats.7d">近 7 天</button>
+              <button type="button" class="stats-seg-btn" data-stats-range="30d" data-i18n="stats.30d">近 30 天</button>
+              <button type="button" class="stats-seg-btn" data-stats-range="all" data-i18n="stats.all">全部</button>
+            </div>
+          </div>
+          <div class="stats-header-actions">
+            <button type="button" id="btn-export-stats-img" class="btn-primary stats-export-btn" data-i18n="stats.export" title="生成高清战绩分享图（PNG）">📸 生成战绩图</button>
+            <button type="button" id="btn-close-stats" class="modal-close" aria-label="关闭">✕</button>
+          </div>
+        </div>
+        <div id="stats-body" class="stats-body">
+          <div class="file-preview-state">正在统计你的 AI 战绩…</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 跨机器文件 / 目录只读预览弹窗 -->
+    <div id="modal-file-preview" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="文件预览">
+      <div class="modal-card file-preview-modal">
+        <div class="modal-header file-preview-header">
+          <div class="file-preview-title-wrap">
+            <span id="file-preview-machine" class="tab-machine"></span>
+            <h3 id="file-preview-title" class="file-preview-title">文件预览</h3>
+          </div>
+          <div class="file-preview-actions">
+            <button type="button" id="btn-file-preview-copy" class="tiny-btn" title="复制完整路径">复制路径</button>
+            <a id="btn-file-preview-download" class="tiny-btn hidden" href="#" download>下载</a>
+            <button type="button" id="btn-file-preview-close" class="modal-close" aria-label="关闭">✕</button>
+          </div>
+        </div>
+        <div id="file-preview-path" class="file-preview-path"></div>
+        <div id="file-preview-body" class="file-preview-body"></div>
+      </div>
+    </div>
+
+    <!-- 图片放大灯箱 -->
+    <div id="image-lightbox" class="lightbox-backdrop hidden" role="dialog" aria-modal="true" aria-label="图片预览">
+      <div class="lightbox-toolbar">
+        <span id="lightbox-caption" class="lightbox-caption"></span>
+        <div class="lightbox-actions">
+          <button type="button" id="lightbox-copy" class="lightbox-btn" title="复制图片到剪贴板">📋 复制</button>
+          <button type="button" id="lightbox-save" class="lightbox-btn" title="直接保存到 Mac「下载」文件夹">💾 保存</button>
+          <button type="button" id="lightbox-zoom-out" class="lightbox-btn" title="缩小">－</button>
+          <button type="button" id="lightbox-zoom-reset" class="lightbox-btn" title="适应窗口">100%</button>
+          <button type="button" id="lightbox-zoom-in" class="lightbox-btn" title="放大">＋</button>
+          <button type="button" id="lightbox-close" class="lightbox-btn" title="关闭 (Esc)">✕</button>
+        </div>
+      </div>
+      <div id="lightbox-stage" class="lightbox-stage">
+        <img id="lightbox-img" class="lightbox-img" src="" alt="" />
+      </div>
+    </div>
+
+    <!-- 远程访问口令解锁弹窗 -->
+    <div id="modal-unlock" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-unlock-title">
+      <div class="modal-card" style="max-width:400px">
+        <div class="modal-header">
+          <h2 id="modal-unlock-title">🔐 远程访问口令</h2>
+        </div>
+        <form id="form-unlock" class="modal-body">
+          <p class="muted small" style="margin:0 0 10px">
+            当前正在远程访问工作台，请输入在「通用设置」中配置的访问口令（本机打开自动免密，解锁后 30 天内免再次输入）。
+          </p>
+          <div class="field-row">
+            <label for="unlock-token-input">访问口令</label>
+            <input
+              id="unlock-token-input"
+              type="password"
+              placeholder="输入远程访问口令…"
+              autocomplete="current-password"
+              required
+            />
+          </div>
+          <div id="unlock-error" class="small hidden" style="color:var(--danger,#ef4444);margin-top:-4px;margin-bottom:8px"></div>
+          <div class="modal-footer">
+            <button type="submit" class="btn-primary">解锁工作台</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 轻提示 Toast -->
+    <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
