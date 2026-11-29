@@ -34,8 +34,12 @@ async function waitFor(predicate, { timeoutMs = 6000, intervalMs = 40, label = '
   throw new Error(`等待超时: ${label}`);
 }
 
-test('install-studio-agent.sh 生成的 launchd plist 包含 AbandonProcessGroup=true', () => {
+test('install-studio-agent.sh 生成的 launchd plist 包含 AbandonProcessGroup=true', (t) => {
   const scriptPath = path.resolve(process.cwd(), 'scripts/install-studio-agent.sh');
+  if (!fs.existsSync(scriptPath)) {
+    t.skip('open-core repo does not ship private Studio launchd script');
+    return;
+  }
   const content = fs.readFileSync(scriptPath, 'utf8');
   assert.match(content, /<key>AbandonProcessGroup<\/key>\s*<true\/>/);
 });
