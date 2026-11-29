@@ -44,8 +44,8 @@ npm start
 Open **http://127.0.0.1:3456** in your browser. Click **Settings** in the top-right corner to inspect detected CLIs, switch language (`English` / `简体中文`), add custom models (Ollama / DeepSeek / OpenRouter), configure remote SSH machines, or set an optional remote access passcode.
 
 ### Official Free Companion Apps
-- **macOS Desktop App**: Signed & notarized native Swift desktop app (coming in GitHub Releases).
-- **iOS Companion App**: Native iPhone/iPad app for on-the-go approvals, notifications, and handoffs (coming via TestFlight / App Store).
+- **macOS Desktop App (1.5 MB Universal)**: [Download signed & notarized `Trioflex-v1.0.0-macOS-universal.dmg`](https://github.com/gaoshaoxing/trioflex/releases/download/v1.0.0/Trioflex-v1.0.0-macOS-universal.dmg) (Apple Silicon & Intel, includes embedded local engine).
+- **iOS Companion App**: Native iPhone/iPad app for on-the-go approvals, notifications, and handoffs (TestFlight opening soon).
 
 ---
 

@@ -44,8 +44,8 @@ npm start
 浏览器打开 **http://127.0.0.1:3456**，点右上角 **「设置」** 即可查看已检测到的 CLI、切换中英文、添加 Ollama / DeepSeek 等自定义模型、配置远程 SSH 机器或设置远程访问口令。
 
 ### 官方免费原生客户端
-- **macOS 桌面端**：原生 Swift 应用（签名公证版将随 GitHub Release 发布）。
-- **iOS 移动端**：iPhone / iPad 原生随身指挥台，支持远程审批与消息提醒（即将开放 TestFlight / App Store 免费下载）。
+- **macOS 桌面端（1.5 MB 通用版）**：[直接下载苹果签名公证版 `Trioflex-v1.0.0-macOS-universal.dmg`](https://github.com/gaoshaoxing/trioflex/releases/download/v1.0.0/Trioflex-v1.0.0-macOS-universal.dmg)（同时支持 M 系列与 Intel，自带本地引擎双击即用）。
+- **iOS 移动端**：iPhone / iPad 原生随身指挥台，支持远程审批与消息提醒（TestFlight 内测即将开放）。
 
 ---
 
