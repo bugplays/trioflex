@@ -15,12 +15,12 @@ test('Trio v3 HTTP 服务：首页、PWA、Tab CRUD、图片上传与 SSE 集成
     const idx = await fetch(`${base}/`);
     assert.equal(idx.status, 200);
     const html = await idx.text();
-    assert.ok(html.includes('Trioflex — Any AI, Side by Side.'));
+    assert.ok(html.includes('TrioFlex — Any AI, Side by Side.'));
 
     const mf = await fetch(`${base}/manifest.webmanifest`);
     assert.equal(mf.status, 200);
     const mfJson = await mf.json();
-    assert.equal(mfJson.short_name, 'Trioflex');
+    assert.equal(mfJson.short_name, 'TrioFlex');
 
     // 2. bootstrap & health & layout
     const boot = await (await fetch(`${base}/api/bootstrap`)).json();

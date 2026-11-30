@@ -72,6 +72,7 @@ const els = {
   hostBadge: document.getElementById('host-badge'),
   hostSwitcherPopover: document.getElementById('host-switcher-popover'),
   versionBadge: document.getElementById('version-badge'),
+  updatePill: document.getElementById('update-pill'),
   viewModeSeg: document.getElementById('view-mode-seg'),
   hiddenRestoreBar: document.getElementById('hidden-restore-bar'),
   approvalBanner: document.getElementById('approval-banner'),
@@ -655,6 +656,66 @@ function syncMachineCatalogFromServer(machines = []) {
   }
 }
 
+function isRemoteVersionNewer(remote, current) {
+  const parse = (v) =>
+    String(v || '')
+      .trim()
+      .replace(/^[vV]/, '')
+      .split('-')[0]
+      .split('.')
+      .map((n) => parseInt(n, 10) || 0);
+  const r = parse(remote);
+  const c = parse(current);
+  const len = Math.max(r.length, c.length);
+  for (let i = 0; i < len; i++) {
+    const rv = r[i] || 0;
+    const cv = c[i] || 0;
+    if (rv !== cv) return rv > cv;
+  }
+  return false;
+}
+
+async function checkWebUpdateNotice(currentVersion) {
+  if (!els.updatePill || !currentVersion) return;
+  const cacheKey = 'trio.updateCheck.v1';
+  const ttlMs = 6 * 60 * 60 * 1000;
+  let manifest = null;
+  try {
+    const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+    if (cached && cached.ts && Date.now() - cached.ts < ttlMs && cached.data) {
+      manifest = cached.data;
+    }
+  } catch {}
+  if (!manifest) {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 5000);
+      const res = await fetch('https://trioflex.dev/update.json', {
+        cache: 'no-cache',
+        signal: ctrl.signal,
+      });
+      clearTimeout(timer);
+      if (!res.ok) return;
+      manifest = await res.json();
+      try {
+        localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data: manifest }));
+      } catch {}
+    } catch {
+      return;
+    }
+  }
+  const notifyVer = manifest?.notifyVersion;
+  if (!notifyVer || !isRemoteVersionNewer(notifyVer, currentVersion)) return;
+  const targetUrl = String(manifest.releaseUrl || manifest.downloadUrl || 'https://github.com/gaoshaoxing/trioflex/releases/latest');
+  if (!/^https:\/\//i.test(targetUrl)) return;
+  const isEn = getActiveLang() === 'en';
+  const notes = isEn ? (manifest.notesEn || manifest.notesZh || '') : (manifest.notesZh || manifest.notesEn || '');
+  els.updatePill.href = targetUrl;
+  els.updatePill.textContent = isEn ? `Update v${notifyVer} ↗` : `新版 v${notifyVer} ↗`;
+  els.updatePill.title = notes || (isEn ? `TrioFlex v${notifyVer} is available` : `发现新版本 TrioFlex v${notifyVer}`);
+  els.updatePill.classList.remove('hidden');
+}
+
 function syncMachineSegments() {
   const machines =
     Array.isArray(app.machines) && app.machines.length
@@ -929,6 +990,9 @@ async function init() {
       );
       showToast(ok ? `已复制版本：${boot.version.label}` : '复制失败');
     };
+  }
+  if (boot.version?.app) {
+    checkWebUpdateNotice(boot.version.app);
   }
   syncMachineSegments();
   applyTheme(app.state.theme);
