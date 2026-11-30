@@ -1,14 +1,14 @@
-# Trioflex — Any AI, Side by Side.
+# TrioFlex — Any AI, Side by Side.
 
 *最多三栏并排，每栏任选 AI。把多家 AI 编程助手捏在一个指挥台里，电脑和手机随时接得上。*
 
 [English](./README.md) · [企业赞助与合作](./SPONSORS.md)
 
-**Trioflex** 是一个轻量、本地优先的多 AI 协作工作台（零第三方运行时依赖的 Node.js 后端 + 清爽 Web 界面，并配套官方免费 macOS / iOS 客户端）。直连你已登录会员的官方命令行（**Claude Code**、**Gemini `agy`**、**Codex**）以及任意 **OpenAI 兼容模型**（Ollama、DeepSeek、Grok、OpenRouter 等），不经过第三方代理、不另付 API 加价。
+**TrioFlex** 是一个轻量、本地优先的多 AI 协作工作台（零第三方运行时依赖的 Node.js 后端 + 清爽 Web 界面，并配套官方免费 macOS / iOS 客户端）。直连你已登录会员的官方命令行（**Claude Code**、**Gemini `agy`**、**Codex**）以及任意 **OpenAI 兼容模型**（Ollama、DeepSeek、Grok、OpenRouter 等），不经过第三方代理、不另付 API 加价。
 
-> **Open Core 开源模式**：Trioflex 核心（`server/` + `web/`）**100% 开源**，任何人都可审计本地文件读取、SSH 通信与凭据处理逻辑；官方签名公证的 **macOS** 与 **iOS** 原生客户端通过官方渠道**免费下载**。
+> **Open Core 开源模式**：TrioFlex 核心（`server/` + `web/`）**100% 开源**，任何人都可审计本地文件读取、SSH 通信与凭据处理逻辑；官方签名公证的 **macOS** 与 **iOS** 原生客户端通过官方渠道**免费下载**。
 
-![Trioflex 三栏多 AI 协作工作台](./assets/trioflex-workspace-en.png)
+![TrioFlex 三栏多 AI 协作工作台](./assets/trioflex-workspace-en.png)
 
 ---
 
@@ -63,7 +63,7 @@ npm run audit:privacy
 
 ## 企业赞助与合作
 
-Trioflex 坚持**免费下载使用**。如果你的团队正在用 Trioflex 提升研发效率，或希望触达高频使用多 AI 编程工作流的开发者群体，欢迎查看 **[SPONSORS.md](./SPONSORS.md)**。
+TrioFlex 坚持**免费下载使用**。如果你的团队正在用 TrioFlex 提升研发效率，或希望触达高频使用多 AI 编程工作流的开发者群体，欢迎查看 **[SPONSORS.md](./SPONSORS.md)**。
 
 ---
 

@@ -173,7 +173,7 @@ print(json.dumps(out))
       this.externalRunning.delete(tab.id);
       let messages = null;
       try {
-        // 如果此刻 Trioflex 已经接管运行，绝不覆盖正在流式生成的消息
+        // 如果此刻 TrioFlex 已经接管运行，绝不覆盖正在流式生成的消息
         if (this.runManager.activeRuns.has(tab.id)) {
           return;
         }
@@ -183,7 +183,7 @@ print(json.dumps(out))
           projectPath: tab.mode === 'chat' ? '/tmp' : tab.projectPath,
           sessionId: tab.sessionId,
         });
-        // 异步拉取完成后再次确认，防止竞态覆盖 Trioflex 正在跑的会话或报错/中断气泡
+        // 异步拉取完成后再次确认，防止竞态覆盖 TrioFlex 正在跑的会话或报错/中断气泡
         if (this.runManager.activeRuns.has(tab.id)) {
           return;
         }

@@ -1,14 +1,14 @@
-# Sponsor Trioflex / 企业赞助与合作
+# Sponsor TrioFlex / 企业赞助与合作
 
-Trioflex is **free to download and use**. Sponsorships fund ongoing development of the open-source core (`server/` + `web/`), official notarized macOS & iOS companion apps, and new AI provider integrations.
+TrioFlex is **free to download and use**. Sponsorships fund ongoing development of the open-source core (`server/` + `web/`), official notarized macOS & iOS companion apps, and new AI provider integrations.
 
-Trioflex 坚持**免费下载使用**。企业赞助将直接支持开源核心持续迭代、官方签名版 macOS / iOS 客户端维护，以及更多模型与生态适配。
+TrioFlex 坚持**免费下载使用**。企业赞助将直接支持开源核心持续迭代、官方签名版 macOS / iOS 客户端维护，以及更多模型与生态适配。
 
 ---
 
-## Why Sponsor Trioflex? / 为什么赞助 Trioflex？
+## Why Sponsor TrioFlex? / 为什么赞助 TrioFlex？
 
-- **High-intent developer audience**: Trioflex users actively run multiple AI coding agents (Claude Code, Codex, Gemini, Ollama, DeepSeek, etc.) daily across local and remote machines.
+- **High-intent developer audience**: TrioFlex users actively run multiple AI coding agents (Claude Code, Codex, Gemini, Ollama, DeepSeek, etc.) daily across local and remote machines.
 - **Native, non-intrusive placements**: Official GitHub README hero badge, release notes, official website, and the "About / Sponsors" panel in official macOS & iOS releases.
 
 ---

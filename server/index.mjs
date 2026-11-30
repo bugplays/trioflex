@@ -46,7 +46,7 @@ let cachedVersionInfo = null;
 
 export function getAppVersionInfo() {
   if (cachedVersionInfo) return cachedVersionInfo;
-  let appVersion = '3.0.0';
+  let appVersion = '1.0.0';
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(REPO_DIR, 'package.json'), 'utf8'));
     if (pkg?.version) appVersion = String(pkg.version);
@@ -837,7 +837,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   startServer({ port })
     .then((srv) => {
       const urls = srv.servers.map((s) => `http://${s.host}:${s.port}`);
-      console.log(`Trioflex 服务已启动（仅本机与 Tailscale 内网）：`);
+      console.log(`TrioFlex 服务已启动（仅本机与 Tailscale 内网）：`);
       for (const u of urls) console.log(`  - ${u}`);
       console.log(`当前所在机器：${detectLocalMachine()}`);
 
@@ -855,7 +855,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       process.on('SIGINT', gracefulShutdown);
     })
     .catch((err) => {
-      console.error('Trioflex 启动失败:', err);
+      console.error('TrioFlex 启动失败:', err);
       process.exit(1);
     });
 }

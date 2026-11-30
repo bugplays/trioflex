@@ -1,6 +1,6 @@
 {
-  "name": "Trioflex · 三家 AI 远程开发工作台",
-  "short_name": "Trioflex",
+  "name": "TrioFlex · 三家 AI 远程开发工作台",
+  "short_name": "TrioFlex",
   "description": "三栏并排直连 Studio / mini 上的 Claude、Gemini、Codex CLI",
   "start_url": "/",
   "display": "standalone",

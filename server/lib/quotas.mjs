@@ -346,7 +346,7 @@ async function fetchClaudeQuotaFromStudio() {
  * 实时查询 Claude 剩余额度（0 token，不调模型）：
  * 1. 优先读取本机钥匙串里的 Claude Code OAuth 登录态，直连 Anthropic /api/oauth/usage；
  *    令牌快过期时自动跑一次内置命令 `claude -p "/usage" --output-format json` 让 Claude Code 自行续期。
- * 2. 若本机（如 MacBook / mini）没有带 user:profile 的钥匙串令牌，尝试向 Studio 上的 Trioflex 借取实时额度。
+ * 2. 若本机（如 MacBook / mini）没有带 user:profile 的钥匙串令牌，尝试向 Studio 上的 TrioFlex 借取实时额度。
  */
 async function fetchClaudeQuota({ localOnly = false } = {}) {
   const local = detectLocalMachine();
@@ -456,7 +456,7 @@ async function fetchCodexQuota() {
     send({
       id: 1,
       method: 'initialize',
-      params: { clientInfo: { name: 'trio-quota', title: 'Trio Quota', version: '3.0.0' } },
+      params: { clientInfo: { name: 'trio-quota', title: 'Trio Quota', version: '1.0.0' } },
     });
   });
 }

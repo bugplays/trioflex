@@ -266,7 +266,7 @@ function codexRpcOnce(machine, method, params, timeoutMs = 15_000) {
     send({
       id: 1,
       method: 'initialize',
-      params: { clientInfo: { name: 'trio-history', title: 'Trio History', version: '3.0.0' } },
+      params: { clientInfo: { name: 'trio-history', title: 'Trio History', version: '1.0.0' } },
     });
   });
 }

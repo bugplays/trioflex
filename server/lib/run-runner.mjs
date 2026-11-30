@@ -4,7 +4,7 @@ import path from 'node:path';
 
 /**
  * 独立脱离主服务的会话子进程托管器（detached runner）：
- * - 以 detached: true 运行在自己的会话与进程组中，与 Trioflex 主服务完全无管道连接
+ * - 以 detached: true 运行在自己的会话与进程组中，与 TrioFlex 主服务完全无管道连接
  * - 将目标 CLI（或远端 ssh）的 stdout/stderr 直接重定向到 runDir 下的日志文件，避免主服务重启导致 SIGPIPE
  * - 持续监听 runDir/commands.jsonl，将 stdin 写入、stdin_end 与信号转发给子进程
  * - 子进程退出后原子写入 runDir/exit.json，保证主服务重启期间结束的任务也能被新服务完整接管

@@ -256,7 +256,7 @@ function createClaudeController({
       response: {
         subtype: 'error',
         request_id: ev.requestId,
-        error: `Trioflex 暂不支持控制请求: ${ev.subtype}`,
+        error: `TrioFlex 暂不支持控制请求: ${ev.subtype}`,
       },
     };
     tailer.sendStdin(`${JSON.stringify(payload)}\n`);
@@ -478,7 +478,7 @@ function createClaudeController({
           }
         : {
             behavior: 'deny',
-            message: '用户在 Trioflex 工作台中拒绝了此操作',
+            message: '用户在 TrioFlex 工作台中拒绝了此操作',
           };
       const payload = {
         type: 'control_response',

@@ -92,7 +92,7 @@ export function buildOpenAiMessages({ historyMessages = [], prompt = '', attachm
   if (mode === 'chat') {
     messages.push({
       role: 'system',
-      content: 'You are a helpful AI assistant inside Trioflex. Reply clearly and concisely.',
+      content: 'You are a helpful AI assistant inside TrioFlex. Reply clearly and concisely.',
     });
   }
 

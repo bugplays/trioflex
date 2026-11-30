@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>Trioflex — Any AI, Side by Side.</title>
+    <title>TrioFlex — Any AI, Side by Side.</title>
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -19,7 +19,7 @@
       <header class="topbar">
         <div class="topbar-left">
           <span class="brand-dot" aria-hidden="true"></span>
-          <span class="brand-title">Trioflex</span>
+          <span class="brand-title">TrioFlex</span>
           <span class="brand-slogan" title="Up to three panels. Any AI in each.">— Any AI, Side by Side.</span>
           <button id="version-badge" type="button" class="pill pill-muted version-badge hidden" title="点击复制版本信息"></button>
           <button id="host-badge" type="button" class="pill pill-muted host-badge-btn" title="点击切换连接的服务器">连接中…</button>
@@ -59,6 +59,9 @@
           <button id="btn-settings" type="button" data-i18n="nav.settings" class="icon-btn" title="通用设置、本机 CLI 检测与项目目录">设置</button>
         </div>
       </header>
+
+      <!-- 顶栏红色审批按钮下方的快捷放行浮窗（按钮置顶，鼠标直下一行即可点放行） -->
+      <div id="approval-top-popover" class="approval-top-popover hidden" role="dialog" aria-label="快捷授权审批"></div>
 
       <!-- 三栏主舞台 -->
       <main id="columns-container" class="columns-container"></main>

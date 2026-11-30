@@ -63,6 +63,9 @@ const app = {
   streamRenderTimers: new Map(), // tabId -> { timer, msg } 流式 Markdown 节流队列
   networkState: 'online', // 'online' | 'weak' | 'offline' | 'local-offline'
   networkLatencyMs: null,
+  topApprovalTabId: null, // 顶栏红审批按钮下方展开的快捷放行浮窗对应的 tabId
+  topApprovalAnchorBtn: null,
+  submittingApprovals: new Set(), // 正在提交审批决定的 approvalId，防止重绘后重复点击
 };
 
 const els = {
@@ -72,6 +75,7 @@ const els = {
   viewModeSeg: document.getElementById('view-mode-seg'),
   hiddenRestoreBar: document.getElementById('hidden-restore-bar'),
   approvalBanner: document.getElementById('approval-banner'),
+  approvalTopPopover: document.getElementById('approval-top-popover'),
   machineStatusBar: document.getElementById('machine-status-bar'),
   networkStatusPill: document.getElementById('network-status-pill'),
   columnsContainer: document.getElementById('columns-container'),
@@ -278,8 +282,8 @@ function renderNetworkStatusPill() {
   pill.className = `network-status-pill is-${st}`;
   if (st === 'offline') {
     pill.title = isEn
-      ? 'Cannot reach the Trioflex server. Your drafts and loaded history stay safe locally; auto-reconnecting when network returns.'
-      : '当前无法连接到 Trioflex 服务（请检查网络或 Tailscale）。草稿与已加载历史已保留，网络恢复后会自动重连。';
+      ? 'Cannot reach the TrioFlex server. Your drafts and loaded history stay safe locally; auto-reconnecting when network returns.'
+      : '当前无法连接到 TrioFlex 服务（请检查网络或 Tailscale）。草稿与已加载历史已保留，网络恢复后会自动重连。';
     pill.innerHTML = `<span>🔴 ${isEn ? 'Offline · Server unreachable' : '已离线 · 连不上服务'}</span><button type="button" class="net-retry-btn" data-net-retry>${isEn ? 'Retry' : '重试'}</button>`;
   } else if (st === 'weak') {
     const msText = app.networkLatencyMs ? ` (${app.networkLatencyMs}ms)` : '';
@@ -311,7 +315,7 @@ function setNetworkState(nextState, { latencyMs = null, announceRecovery = true 
   renderNetworkStatusPill();
   if (announceRecovery && prev === 'offline' && (nextState === 'online' || nextState === 'local-offline')) {
     const isEn = getActiveLang() === 'en';
-    showToast(isEn ? 'Back online — reconnected to Trioflex' : '网络已恢复，已重新连接到服务');
+    showToast(isEn ? 'Back online — reconnected to TrioFlex' : '网络已恢复，已重新连接到服务');
     loadActiveTabTranscripts();
   }
 }
@@ -367,8 +371,8 @@ async function api(url, opts = {}) {
     const isEn = getActiveLang() === 'en';
     throw new Error(
       isEn
-        ? 'Cannot reach Trioflex server — check your network or Tailscale connection'
-        : '无法连接到 Trioflex 服务，请检查网络或 Tailscale 连接',
+        ? 'Cannot reach TrioFlex server — check your network or Tailscale connection'
+        : '无法连接到 TrioFlex 服务，请检查网络或 Tailscale 连接',
     );
   }
   const data = await res.json().catch(() => ({}));
@@ -777,8 +781,8 @@ function switchServerTarget({ key, url }) {
     return;
   }
 
-  // 兼容尚未重新编译的旧版 Trioflex.app（通过其内置 trio-action:// 协议更新地址与窗口标题）
-  const isNativeWebView = Boolean(window.webkit?.messageHandlers) || /Trioflex/i.test(navigator.userAgent);
+  // 兼容尚未重新编译的旧版 TrioFlex.app（通过其内置 trio-action:// 协议更新地址与窗口标题）
+  const isNativeWebView = Boolean(window.webkit?.messageHandlers) || /TrioFlex/i.test(navigator.userAgent);
   if (isNativeWebView) {
     if (key === 'studio') {
       window.location.href = 'trio-action://switch-studio';
@@ -800,7 +804,7 @@ function switchServerTarget({ key, url }) {
 
   if (key === 'custom') {
     const current = window.location.origin || 'http://127.0.0.1:3456';
-    const raw = window.prompt('输入 Trioflex 服务器地址（例如 http://studio:3456 或 http://127.0.0.1:3456）：', current);
+    const raw = window.prompt('输入 TrioFlex 服务器地址（例如 http://studio:3456 或 http://127.0.0.1:3456）：', current);
     if (!raw) return;
     const norm = normalizeServerUrlInput(raw);
     if (norm) window.location.href = norm;
@@ -857,7 +861,7 @@ function toggleHostSwitcherPopover(anchorEl) {
   ];
 
   pop.innerHTML = `
-    <div class="popover-title">切换连接的 Trioflex 服务</div>
+    <div class="popover-title">切换连接的 TrioFlex 服务</div>
     ${targets
       .map(
         (t) => `<button type="button" class="popover-item ${t.dotClass}" data-switch-host="${t.key}" data-switch-url="${escapeHtml(t.url)}">
@@ -1205,6 +1209,7 @@ function connectSse() {
 
   es.addEventListener('approval_resolved', (e) => {
     const { tabId, approvalId } = JSON.parse(e.data);
+    app.submittingApprovals.delete(approvalId);
     const list = (app.approvals.get(tabId) || []).filter((a) => a.approvalId !== approvalId);
     app.approvals.set(tabId, list);
     if (app.running[tabId]) app.running[tabId].pendingApprovals = list.length;
@@ -1413,6 +1418,7 @@ function renderApprovalBanner() {
   if (!pendingItems.length) {
     els.approvalBanner.classList.add('hidden');
     els.approvalBanner.innerHTML = '';
+    closeTopApprovalPopover();
     updateLaterBadge();
     return;
   }
@@ -1420,17 +1426,206 @@ function renderApprovalBanner() {
   els.approvalBanner.classList.remove('hidden');
   els.approvalBanner.innerHTML = '';
 
+  const isEnBanner = getActiveLang() === 'en';
+  let activeAnchorBtn = null;
   for (const { provider, tab, count } of pendingItems) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'approval-banner-btn';
-    btn.title = '点击立即跳转到该窗口处理权限审批';
-    btn.textContent = `⚠ ${PROVIDER_META[provider].name} · ${tab.title} 需要授权${count > 1 ? ` (${count})` : ''} →`;
-    btn.onclick = () => jumpToApprovalTab(provider, tab.id);
+    btn.dataset.approvalTabId = tab.id;
+    if (app.topApprovalTabId === tab.id) {
+      btn.classList.add('active');
+      activeAnchorBtn = btn;
+    }
+    btn.title = isEnBanner
+      ? 'Click to open quick approval panel right below and jump to tab'
+      : '点击在顶栏下方直接展开快捷放行，并同步定位到对应窗口';
+    btn.textContent = isEnBanner
+      ? `⚠ ${PROVIDER_META[provider].name} · ${tab.title} needs approval${count > 1 ? ` (${count})` : ''} →`
+      : `⚠ ${PROVIDER_META[provider].name} · ${tab.title} 需要授权${count > 1 ? ` (${count})` : ''} →`;
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      if (app.topApprovalTabId === tab.id) {
+        closeTopApprovalPopover();
+        return;
+      }
+      openTopApprovalPopover(provider, tab.id, btn);
+      jumpToApprovalTab(provider, tab.id);
+    };
     els.approvalBanner.appendChild(btn);
+  }
+  if (app.topApprovalTabId) {
+    if (activeAnchorBtn) {
+      app.topApprovalAnchorBtn = activeAnchorBtn;
+      renderTopApprovalPopover();
+    } else {
+      closeTopApprovalPopover();
+    }
   }
   updateLaterBadge();
 }
+
+function closeTopApprovalPopover() {
+  app.topApprovalTabId = null;
+  app.topApprovalAnchorBtn = null;
+  if (els.approvalTopPopover) {
+    els.approvalTopPopover.classList.add('hidden');
+    els.approvalTopPopover.innerHTML = '';
+  }
+  els.approvalBanner?.querySelectorAll('.approval-banner-btn.active').forEach((b) => {
+    b.classList.remove('active');
+  });
+}
+
+function positionTopApprovalPopover(anchorBtn) {
+  const pop = els.approvalTopPopover;
+  if (!pop || pop.classList.contains('hidden')) return;
+  const headerRect = document.querySelector('.topbar')?.getBoundingClientRect();
+  const rect = anchorBtn?.getBoundingClientRect?.();
+  const topPx = Math.max(40, Math.round((rect?.bottom || headerRect?.bottom || 38) + 6));
+  const popWidth = Math.min(460, Math.max(280, window.innerWidth - 24));
+  let leftPx = rect ? Math.round(rect.left) : 16;
+  if (leftPx + popWidth > window.innerWidth - 12) {
+    leftPx = Math.max(12, window.innerWidth - popWidth - 12);
+  }
+  if (leftPx < 12) leftPx = 12;
+  pop.style.top = `${topPx}px`;
+  pop.style.left = `${leftPx}px`;
+}
+
+function openTopApprovalPopover(provider, tabId, anchorBtn) {
+  app.topApprovalTabId = tabId;
+  app.topApprovalAnchorBtn = anchorBtn || els.approvalBanner?.querySelector(`[data-approval-tab-id="${tabId}"]`) || null;
+  els.approvalBanner?.querySelectorAll('.approval-banner-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.approvalTabId === tabId);
+  });
+  renderTopApprovalPopover();
+}
+
+function formatApprovalDisplay(a, isEn) {
+  let title = a?.title || (isEn ? 'Permission Required' : '需要你确认权限');
+  let reason = a?.reason || '';
+  if (isEn) {
+    const claudeMatch = /^Claude 请求使用\s+(.+)$/.exec(title);
+    if (claudeMatch) {
+      title = `Claude requests ${claudeMatch[1]}`;
+    } else if (title === 'Codex 请求修改文件权限') {
+      title = 'Codex requests file edit permission';
+    } else if (title === 'Codex 请求执行命令权限') {
+      title = 'Codex requests command permission';
+    } else if (title === '需要你确认权限') {
+      title = 'Permission Required';
+    }
+    if (reason === '需要你的批准才能继续执行') {
+      reason = 'Requires your approval to continue';
+    }
+  }
+  return { title, reason };
+}
+
+function renderTopApprovalPopover() {
+  const pop = els.approvalTopPopover;
+  if (!pop || !app.topApprovalTabId) return;
+  const tabId = app.topApprovalTabId;
+  const found = findTabLocal(tabId);
+  const tab = found?.tab;
+  const provider = found?.provider;
+  const list = app.approvals.get(tabId) || [];
+  const isEnAppr = getActiveLang() === 'en';
+
+  if (!tab) {
+    closeTopApprovalPopover();
+    return;
+  }
+
+  pop.classList.remove('hidden');
+  const providerName = PROVIDER_META[provider]?.name || provider || 'AI';
+  const tabLabel = `${providerName} · ${tab.title}`;
+
+  if (!list.length) {
+    // 若详情刚在拉取中，先显示加载占位；若确实已无待审批则自动收起
+    if (!(app.running[tabId]?.pendingApprovals > 0)) {
+      closeTopApprovalPopover();
+      return;
+    }
+    pop.innerHTML = `<div class="approval-top-card">
+      <div class="approval-top-actions-row">
+        <span class="approval-top-tab-tag">${escapeHtml(tabLabel)}</span>
+        <button type="button" class="approval-top-close" data-close-top-approval aria-label="${isEnAppr ? 'Close' : '关闭'}">✕</button>
+      </div>
+      <div style="font-size:12px;color:var(--text-secondary)">${isEnAppr ? 'Loading permission details…' : '正在加载授权详情…'}</div>
+    </div>`;
+    pop.querySelector('[data-close-top-approval]')?.addEventListener('click', closeTopApprovalPopover);
+    positionTopApprovalPopover(app.topApprovalAnchorBtn);
+    return;
+  }
+
+  pop.innerHTML = list
+    .map((a, idx) => {
+      const { title, reason } = formatApprovalDisplay(a, isEnAppr);
+      const dis = app.submittingApprovals.has(a.approvalId) ? ' disabled' : '';
+      return `<div class="approval-top-card" data-approval-id="${a.approvalId}">
+      <div class="approval-top-actions-row">
+        <div class="approval-actions">
+          <button type="button" class="btn-primary" data-dec="accept"${dis}>${isEnAppr ? 'Approve once' : '同意一次'}</button>
+          <button type="button" class="btn-secondary" data-dec="acceptForSession"${dis}>${isEnAppr ? 'Allow session' : '本会话放行'}</button>
+          <button type="button" class="btn-danger" data-dec="decline"${dis}>${isEnAppr ? 'Deny' : '拒绝'}</button>
+        </div>
+        ${idx === 0 ? `<button type="button" class="approval-top-close" data-close-top-approval title="${isEnAppr ? 'Close (Esc)' : '关闭 (Esc)'}" aria-label="${isEnAppr ? 'Close' : '关闭'}">✕</button>` : ''}
+      </div>
+      <div class="approval-top-meta">
+        <span class="approval-top-tab-tag">${escapeHtml(tabLabel)}</span>
+        ${list.length > 1 ? `<span>${idx + 1} / ${list.length}</span>` : ''}
+      </div>
+      <div class="approval-title">⚠ ${escapeHtml(title)}</div>
+      ${a.command ? `<div class="approval-cmd">${escapeHtml(a.command)}</div>` : ''}
+      ${reason ? `<div style="font-size:12px;color:var(--text-secondary)">${escapeHtml(reason)}</div>` : ''}
+    </div>`;
+    })
+    .join('');
+
+  pop.querySelector('[data-close-top-approval]')?.addEventListener('click', closeTopApprovalPopover);
+  pop.querySelectorAll('.approval-top-card').forEach((card) => {
+    const approvalId = card.dataset.approvalId;
+    card.querySelectorAll('[data-dec]').forEach((btn) => {
+      btn.onclick = async () => {
+        if (app.submittingApprovals.has(approvalId)) return;
+        app.submittingApprovals.add(approvalId);
+        card.querySelectorAll('[data-dec]').forEach((b) => { b.disabled = true; });
+        try {
+          await api(`/api/tabs/${tabId}/approval`, {
+            method: 'POST',
+            body: JSON.stringify({ approvalId, decision: btn.dataset.dec }),
+          });
+        } catch (err) {
+          app.submittingApprovals.delete(approvalId);
+          card.querySelectorAll('[data-dec]').forEach((b) => { b.disabled = false; });
+          showToast(err.message);
+        }
+      };
+    });
+  });
+
+  positionTopApprovalPopover(app.topApprovalAnchorBtn);
+}
+
+// 点击浮窗外部或按 Escape 时关闭顶栏快捷放行浮窗（捕获阶段监听，避免被 stopPropagation 吞掉）
+document.addEventListener('click', (e) => {
+  if (!app.topApprovalTabId) return;
+  if (els.approvalTopPopover?.contains(e.target)) return;
+  if (els.approvalBanner?.contains(e.target)) return;
+  closeTopApprovalPopover();
+}, true);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && app.topApprovalTabId) {
+    closeTopApprovalPopover();
+  }
+});
+window.addEventListener('resize', () => {
+  if (app.topApprovalTabId) {
+    positionTopApprovalPopover(app.topApprovalAnchorBtn);
+  }
+});
 
 async function jumpToApprovalTab(provider, tabId) {
   const found = findTabLocal(tabId);
@@ -1471,6 +1666,9 @@ async function jumpToApprovalTab(provider, tabId) {
   }
   await fetchTabMessages(tabId);
   renderApprovalBar(colKey);
+  if (app.topApprovalTabId === tabId) {
+    renderTopApprovalPopover();
+  }
 
   // 3. 高亮闪烁审批条吸引视线
   const bar = els.columnsContainer.querySelector(`[data-approval-root="${colKey}"] .approval-bar`);
@@ -2170,7 +2368,7 @@ function renderColumnMeta(colKey) {
 
   const isChat = tab.mode === 'chat';
   const leftMetaHtml = isChat
-    ? `<span class="tab-mode-chat">纯聊天模式</span><span class="tab-path-text">无项目目录 · 仅对话不改文件</span>`
+    ? `<span class="tab-mode-chat">${isEn ? 'Pure Chat' : '纯聊天模式'}</span><span class="tab-path-text">${isEn ? 'No folder bound · Read-only' : '无项目目录 · 仅对话不改文件'}</span>`
     : `<span class="tab-path-text">${escapeHtml(tab.projectPath.replace(/^\/Users\/[^/]+/, '~'))}</span>`;
 
   bar.innerHTML = `
@@ -2320,7 +2518,7 @@ function formatRunElapsed(startedAtIso) {
   if (sec < 60) return `${sec}s`;
   const m = Math.floor(sec / 60);
   const s = sec % 60;
-  return `${m}分${s}秒`;
+  return getActiveLang() === 'en' ? `${m}m ${s}s` : `${m}分${s}秒`;
 }
 
 function getSilenceSeconds(startedAtIso, lastActivityAtIso) {
@@ -2333,7 +2531,7 @@ function formatDurationSec(sec) {
   if (sec < 60) return `${sec}s`;
   const m = Math.floor(sec / 60);
   const s = sec % 60;
-  return `${m}分${s}秒`;
+  return getActiveLang() === 'en' ? `${m}m ${s}s` : `${m}分${s}秒`;
 }
 
 function extractToolCommandText(tool) {
@@ -2360,6 +2558,7 @@ function summarizeCommandShort(cmd, maxLen = 46) {
 }
 
 function evaluateLiveRunStatus(tools = [], startedAt = null, lastActivityAt = null, pendingApprovals = 0) {
+  const isEn = getActiveLang() === 'en';
   const elapsed = formatRunElapsed(startedAt);
   const silentSec = getSilenceSeconds(startedAt, lastActivityAt);
   const active = [...(tools || [])].reverse().find((t) => t.status === 'running');
@@ -2368,8 +2567,10 @@ function evaluateLiveRunStatus(tools = [], startedAt = null, lastActivityAt = nu
   if (pendingApprovals > 0) {
     return {
       level: 'silent',
-      lead: '等待你审批',
-      stage: `有 ${pendingApprovals} 条权限待确认，请点下方按钮（已耗时 ${elapsed || '-'}）`,
+      lead: isEn ? 'Waiting for approval' : '等待你审批',
+      stage: isEn
+        ? `${pendingApprovals} permission request(s) waiting below (${elapsed || '0s'})`
+        : `有 ${pendingApprovals} 条权限待确认，请点下方按钮（已耗时 ${elapsed || '-'}）`,
     };
   }
 
@@ -2387,10 +2588,14 @@ function evaluateLiveRunStatus(tools = [], startedAt = null, lastActivityAt = nu
       const stalled = silentSec >= 25 * 60;
       return {
         level: stalled ? 'stalled' : 'active',
-        lead: stalled ? '等待超时' : '正在等复查上线',
-        stage: stalled
-          ? `claude-release 已等待 ${formatDurationSec(silentSec)}，可能超时（可点停止检查状态）`
-          : `正在执行「${shortCmd}」（已等 ${formatDurationSec(silentSec)} · 正常慢任务，非卡死）`,
+        lead: isEn ? (stalled ? 'Release wait timed out' : 'Waiting for release review') : (stalled ? '等待超时' : '正在等复查上线'),
+        stage: isEn
+          ? stalled
+            ? `claude-release waited ${formatDurationSec(silentSec)}, may have timed out (Stop to check)`
+            : `Running "${shortCmd}" (${formatDurationSec(silentSec)} elapsed · normal long task)`
+          : stalled
+            ? `claude-release 已等待 ${formatDurationSec(silentSec)}，可能超时（可点停止检查状态）`
+            : `正在执行「${shortCmd}」（已等 ${formatDurationSec(silentSec)} · 正常慢任务，非卡死）`,
       };
     }
 
@@ -2399,10 +2604,14 @@ function evaluateLiveRunStatus(tools = [], startedAt = null, lastActivityAt = nu
       const warn = silentSec >= 5 * 60;
       return {
         level: stalled ? 'stalled' : warn ? 'silent' : 'active',
-        lead: stalled ? '构建/测试超时' : '正在构建/测试',
-        stage: stalled
-          ? `「${shortCmd}」已静默 ${formatDurationSec(silentSec)}，疑似卡住（可点停止）`
-          : `正在执行「${shortCmd}」（已运行 ${formatDurationSec(silentSec)} · 正常耗时操作）`,
+        lead: isEn ? (stalled ? 'Build/test timed out' : 'Building / testing') : (stalled ? '构建/测试超时' : '正在构建/测试'),
+        stage: isEn
+          ? stalled
+            ? `"${shortCmd}" silent for ${formatDurationSec(silentSec)}, possibly stalled (click Stop)`
+            : `Running "${shortCmd}" (${formatDurationSec(silentSec)} elapsed · normal build/test)`
+          : stalled
+            ? `「${shortCmd}」已静默 ${formatDurationSec(silentSec)}，疑似卡住（可点停止）`
+            : `正在执行「${shortCmd}」（已运行 ${formatDurationSec(silentSec)} · 正常耗时操作）`,
       };
     }
 
@@ -2410,21 +2619,27 @@ function evaluateLiveRunStatus(tools = [], startedAt = null, lastActivityAt = nu
     if (silentSec >= 300) {
       return {
         level: 'stalled',
-        lead: '疑似卡住',
-        stage: `${friendlyToolName(active.name)}${shortCmd ? `「${shortCmd}」` : ''}已静默 ${formatDurationSec(silentSec)}（总耗时 ${elapsed || '-'}，可点停止或继续）`,
+        lead: isEn ? 'Possibly stalled' : '疑似卡住',
+        stage: isEn
+          ? `${active.name}${shortCmd ? ` (${shortCmd})` : ''} silent for ${formatDurationSec(silentSec)} (total ${elapsed || '-'}, Stop or Continue)`
+          : `${friendlyToolName(active.name)}${shortCmd ? `「${shortCmd}」` : ''}已静默 ${formatDurationSec(silentSec)}（总耗时 ${elapsed || '-'}，可点停止或继续）`,
       };
     }
     if (silentSec >= 90) {
       return {
         level: 'silent',
-        lead: '命令耗时较长',
-        stage: `正在${friendlyToolName(active.name)}${shortCmd ? `「${shortCmd}」` : ''}（已静默 ${formatDurationSec(silentSec)} · 进程存活）`,
+        lead: isEn ? 'Running slow command' : '命令耗时较长',
+        stage: isEn
+          ? `Running ${active.name}${shortCmd ? ` (${shortCmd})` : ''} (silent ${formatDurationSec(silentSec)} · process alive)`
+          : `正在${friendlyToolName(active.name)}${shortCmd ? `「${shortCmd}」` : ''}（已静默 ${formatDurationSec(silentSec)} · 进程存活）`,
       };
     }
     return {
       level: 'active',
-      lead: '正在处理中…',
-      stage: `正在${friendlyToolName(active.name)}${shortCmd ? `「${shortCmd}」` : ''}（第 ${tools.length} 步${elapsed ? ` · 已运行 ${elapsed}` : ''}）`,
+      lead: isEn ? 'Working…' : '正在处理中…',
+      stage: isEn
+        ? `Running ${active.name}${shortCmd ? ` (${shortCmd})` : ''} · step ${tools.length}${elapsed ? ` · ${elapsed}` : ''}`
+        : `正在${friendlyToolName(active.name)}${shortCmd ? `「${shortCmd}」` : ''}（第 ${tools.length} 步${elapsed ? ` · 已运行 ${elapsed}` : ''}）`,
     };
   }
 
@@ -2432,30 +2647,38 @@ function evaluateLiveRunStatus(tools = [], startedAt = null, lastActivityAt = nu
   if (silentSec >= 180) {
     return {
       level: 'stalled',
-      lead: '疑似卡住',
-      stage: `模型已静默 ${formatDurationSec(silentSec)} 无输出（总耗时 ${elapsed || '-'}，可点停止或继续）`,
+      lead: isEn ? 'Possibly stalled' : '疑似卡住',
+      stage: isEn
+        ? `Model silent for ${formatDurationSec(silentSec)} (total ${elapsed || '-'}, Stop or Continue)`
+        : `模型已静默 ${formatDurationSec(silentSec)} 无输出（总耗时 ${elapsed || '-'}，可点停止或继续）`,
     };
   }
   if (silentSec >= 45) {
     return {
       level: 'silent',
-      lead: '等待模型响应…',
-      stage: `已静默 ${formatDurationSec(silentSec)}（进程存活，正在深度思考 · 总耗时 ${elapsed || '-'}）`,
+      lead: isEn ? 'Waiting for model…' : '等待模型响应…',
+      stage: isEn
+        ? `Silent for ${formatDurationSec(silentSec)} (thinking deeply · total ${elapsed || '-'})`
+        : `已静默 ${formatDurationSec(silentSec)}（进程存活，正在深度思考 · 总耗时 ${elapsed || '-'}）`,
     };
   }
-  const timeSuffix = elapsed ? `已运行 ${elapsed}` : '';
+  const timeSuffix = elapsed ? (isEn ? `${elapsed} elapsed` : `已运行 ${elapsed}`) : '';
   if (!tools.length) {
     return {
       level: 'active',
-      lead: '正在处理中…',
-      stage: timeSuffix ? `正在理解需求并准备执行（${timeSuffix}）` : '正在理解需求并准备执行',
+      lead: isEn ? 'Working…' : '正在处理中…',
+      stage: isEn
+        ? timeSuffix ? `Analyzing request and preparing (${timeSuffix})` : 'Analyzing request and preparing…'
+        : timeSuffix ? `正在理解需求并准备执行（${timeSuffix}）` : '正在理解需求并准备执行',
     };
   }
   const last = tools[tools.length - 1];
   return {
     level: 'active',
-    lead: '正在处理中…',
-    stage: `已完成${friendlyToolName(last.name)}，继续推进（共 ${tools.length} 步${timeSuffix ? ` · ${timeSuffix}` : ''}）`,
+    lead: isEn ? 'Working…' : '正在处理中…',
+    stage: isEn
+      ? `Finished ${last.name}, continuing (${tools.length} steps${timeSuffix ? ` · ${timeSuffix}` : ''})`
+      : `已完成${friendlyToolName(last.name)}，继续推进（共 ${tools.length} 步${timeSuffix ? ` · ${timeSuffix}` : ''}）`,
   };
 }
 
@@ -3150,31 +3373,39 @@ function renderApprovalBar(provider) {
     root.innerHTML = '';
     return;
   }
+  const isEnAppr = getActiveLang() === 'en';
   root.innerHTML = list
-    .map(
-      (a) => `<div class="approval-bar" data-approval-id="${a.approvalId}">
-      <div class="approval-title">⚠ ${escapeHtml(a.title || '需要你确认权限')}</div>
+    .map((a) => {
+      const { title, reason } = formatApprovalDisplay(a, isEnAppr);
+      const dis = app.submittingApprovals.has(a.approvalId) ? ' disabled' : '';
+      return `<div class="approval-bar" data-approval-id="${a.approvalId}">
+      <div class="approval-title">⚠ ${escapeHtml(title)}</div>
       ${a.command ? `<div class="approval-cmd">${escapeHtml(a.command)}</div>` : ''}
-      ${a.reason ? `<div style="font-size:12px;color:var(--text-secondary)">${escapeHtml(a.reason)}</div>` : ''}
+      ${reason ? `<div style="font-size:12px;color:var(--text-secondary)">${escapeHtml(reason)}</div>` : ''}
       <div class="approval-actions">
-        <button type="button" class="btn-primary" data-dec="accept">同意一次</button>
-        <button type="button" class="btn-secondary" data-dec="acceptForSession">本会话放行</button>
-        <button type="button" class="btn-danger" data-dec="decline">拒绝</button>
+        <button type="button" class="btn-primary" data-dec="accept"${dis}>${isEnAppr ? 'Approve once' : '同意一次'}</button>
+        <button type="button" class="btn-secondary" data-dec="acceptForSession"${dis}>${isEnAppr ? 'Allow session' : '本会话放行'}</button>
+        <button type="button" class="btn-danger" data-dec="decline"${dis}>${isEnAppr ? 'Deny' : '拒绝'}</button>
       </div>
-    </div>`,
-    )
+    </div>`;
+    })
     .join('');
 
   root.querySelectorAll('.approval-bar').forEach((bar) => {
     const approvalId = bar.dataset.approvalId;
     bar.querySelectorAll('[data-dec]').forEach((btn) => {
       btn.onclick = async () => {
+        if (app.submittingApprovals.has(approvalId)) return;
+        app.submittingApprovals.add(approvalId);
+        bar.querySelectorAll('[data-dec]').forEach((b) => { b.disabled = true; });
         try {
           await api(`/api/tabs/${tab.id}/approval`, {
             method: 'POST',
             body: JSON.stringify({ approvalId, decision: btn.dataset.dec }),
           });
         } catch (err) {
+          app.submittingApprovals.delete(approvalId);
+          bar.querySelectorAll('[data-dec]').forEach((b) => { b.disabled = false; });
           showToast(err.message);
         }
       };
@@ -3234,18 +3465,21 @@ function renderComposer(provider) {
   const queue = app.queues.get(tab.id) || [];
   const isRunning = Boolean(app.running[tab.id]);
 
+  const isEnComp = getActiveLang() === 'en';
   const queueHtml = queue.length
     ? `<div class="queue-panel">
-        <div class="queue-header">待处理队列（${queue.length} 条 · 当前轮结束后自动依次执行）</div>
+        <div class="queue-header">${isEnComp ? `Queued (${queue.length} · runs automatically after current turn)` : `待处理队列（${queue.length} 条 · 当前轮结束后自动依次执行）`}</div>
         ${queue
           .map(
             (q, i) => `<div class="queue-item" data-q-id="${q.id}">
             <span class="queue-idx">#${i + 1}</span>
             <span class="queue-text" title="${escapeHtml(q.prompt)}">${escapeHtml(q.prompt)}</span>
             <button type="button" class="tiny-btn" data-q-steer="${q.id}" title="${
-              tab.provider === 'codex' ? '直接插进当前轮转向（原生 steer）' : '停掉当前轮并立即插队执行这条'
-            }">⚡ 插队</button>
-            <button type="button" class="tiny-btn" data-q-rm="${q.id}" title="从队列移除">✕</button>
+              isEnComp
+                ? (tab.provider === 'codex' ? 'Steer current turn natively' : 'Interrupt current turn and run immediately')
+                : (tab.provider === 'codex' ? '直接插进当前轮转向（原生 steer）' : '停掉当前轮并立即插队执行这条')
+            }">${isEnComp ? '⚡ Steer' : '⚡ 插队'}</button>
+            <button type="button" class="tiny-btn" data-q-rm="${q.id}" title="${isEnComp ? 'Remove from queue' : '从队列移除'}">✕</button>
           </div>`,
           )
           .join('')}
@@ -5706,7 +5940,7 @@ function exportStatsShareImage(data) {
     : { today: '今日战报', '7d': '近 7 天战报', '30d': '近 30 天战报', all: '历史总战报' };
   ctx.fillStyle = textPrimary;
   ctx.font = `800 22px ${fontSans}`;
-  ctx.fillText(`⚡ Trioflex · ${rangeLabelMap[data.range] || (isEn ? 'AI Report' : 'AI 战报')}`, 32, 46);
+  ctx.fillText(`⚡ TrioFlex · ${rangeLabelMap[data.range] || (isEn ? 'AI Report' : 'AI 战报')}`, 32, 46);
   ctx.fillStyle = textMuted;
   ctx.font = `500 13px ${fontSans}`;
   ctx.textAlign = 'right';
@@ -5930,7 +6164,7 @@ function exportStatsShareImage(data) {
   // 底部品牌水印
   ctx.fillStyle = textMuted;
   ctx.font = `500 12px ${fontSans}`;
-  ctx.fillText('Trioflex — Any AI, Side by Side.', 32, H - 18);
+  ctx.fillText('TrioFlex — Any AI, Side by Side.', 32, H - 18);
   ctx.textAlign = 'right';
   ctx.fillText('Up to three panels. Any AI in each.', W - 32, H - 18);
   ctx.textAlign = 'left';

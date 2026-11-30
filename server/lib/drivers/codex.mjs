@@ -516,7 +516,7 @@ export function startCodexRun({
       (async () => {
         try {
           await request('initialize', {
-            clientInfo: { name: 'trioflex', title: 'Trioflex Workspace', version: '3.0.0' },
+            clientInfo: { name: 'trioflex', title: 'TrioFlex Workspace', version: '1.0.0' },
           });
           sendRaw({ method: 'initialized' });
 

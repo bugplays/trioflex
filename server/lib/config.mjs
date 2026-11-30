@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 /**
- * Trioflex 通用配置层（面向公开版与个人多机环境共存）：
+ * TrioFlex 通用配置层（面向公开版与个人多机环境共存）：
  * - 普通用户零配置开箱即用：默认单机 local、跟随系统时区、自动扫描常见项目目录
  * - 高级用户可通过 `~/.trioflex-data/config.json` 添加自定义 SSH 机器、项目目录、时区、语言等
  * - 绝不存储任何令牌或私钥

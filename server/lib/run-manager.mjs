@@ -6,7 +6,7 @@ import { getProvider } from './providers.mjs';
 import { appendRunStatRecord } from './stats.mjs';
 
 const DEFAULT_RESUME_PROMPT =
-  '上次会话因 Trioflex 服务重启中断了，请先检查当前进展，接着继续完成刚才未完成的任务。';
+  '上次会话因 TrioFlex 服务重启中断了，请先检查当前进展，接着继续完成刚才未完成的任务。';
 
 export function sanitizeReplyTo(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -30,7 +30,7 @@ export function buildPromptWithReplyTo(prompt, replyTo) {
 
 /**
  * 统一运行管理器：
- * - 维护所有正在后台运行的 Tab 任务（切 Tab / 关浏览器 / 合上盖子 / Trioflex 服务重启均不中断）
+ * - 维护所有正在后台运行的 Tab 任务（切 Tab / 关浏览器 / 合上盖子 / TrioFlex 服务重启均不中断）
  * - 每个会话回合输出落盘到 <dataDir>/runs/<runId>/，服务重启后自动重连存活进程继续流式读取
  * - 若会话进程在重启时确实已丢失，自动标明「服务重启，会话中断」并支持一键续接
  * - 支持每个 Tab 的待发送消息队列与「立即插队转向」

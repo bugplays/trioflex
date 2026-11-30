@@ -1,5 +1,5 @@
 /**
- * Trioflex 前端轻量双语模块（en / zh-CN）
+ * TrioFlex 前端轻量双语模块（en / zh-CN）
  * - 默认与 ~/.trioflex-data/config.json 的 language 同步，支持在「设置」中实时切换无需刷新
  */
 

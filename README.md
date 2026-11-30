@@ -1,18 +1,18 @@
-# Trioflex — Any AI, Side by Side.
+# TrioFlex — Any AI, Side by Side.
 
 *Up to three panels. Any AI in each. One unified command center for local & remote AI coding agents.*
 
-[简体中文](./README_zh.md) · [Sponsor Trioflex](./SPONSORS.md)
+[简体中文](./README_zh.md) · [Sponsor TrioFlex](./SPONSORS.md)
 
-**Trioflex** is a lightweight, local-first multi-AI workbench (zero-dependency Node.js backend + clean web UI, plus official free macOS & iOS apps). Run **Claude Code**, **Gemini (`agy`)**, **Codex**, and any **OpenAI-compatible model** (Ollama, DeepSeek, Grok, OpenRouter, etc.) side by side on the same project — using your existing CLI memberships with zero proxy servers and zero extra API markup.
+**TrioFlex** is a lightweight, local-first multi-AI workbench (zero-dependency Node.js backend + clean web UI, plus official free macOS & iOS apps). Run **Claude Code**, **Gemini (`agy`)**, **Codex**, and any **OpenAI-compatible model** (Ollama, DeepSeek, Grok, OpenRouter, etc.) side by side on the same project — using your existing CLI memberships with zero proxy servers and zero extra API markup.
 
-> **Open Core Model**: The entire Trioflex Core (`server/` + `web/`) is **100% open source** so anyone can audit how it reads local files, connects over SSH, and handles credentials. Official notarized **macOS** and **iOS** companion apps are distributed free of charge through official releases.
+> **Open Core Model**: The entire TrioFlex Core (`server/` + `web/`) is **100% open source** so anyone can audit how it reads local files, connects over SSH, and handles credentials. Official notarized **macOS** and **iOS** companion apps are distributed free of charge through official releases.
 
-![Trioflex 3-Panel Multi-AI Workspace](./assets/trioflex-workspace-en.png)
+![TrioFlex 3-Panel Multi-AI Workspace](./assets/trioflex-workspace-en.png)
 
 ---
 
-## Why Trioflex?
+## Why TrioFlex?
 
 - **Start with 1 AI, Scale to 3 Panels**: Automatically detects installed local CLIs on first launch — start immediately even if you only have 1 CLI installed, and expand up to 3 resizable panels (`⌘1 / ⌘2 / ⌘3 / ⌘0`) whenever you need a second or third AI.
 - **Unified Inbox (`🔔 待处理` / Action Center)**: Aggregates pending tool approvals (approve/deny directly in one click), failed/stalled runs, unread completed tasks, and your **Later** checklist in a single slide-over drawer — review and unblock everything in seconds from desktop or mobile.
@@ -71,7 +71,7 @@ npm run audit:privacy
 
 ## Sponsors & Commercial Support
 
-Trioflex is **free to download and use**. If Trioflex saves your team hours every week or you'd like to reach developers running multi-AI coding workflows daily, see **[SPONSORS.md](./SPONSORS.md)** for sponsorship tiers and contact info.
+TrioFlex is **free to download and use**. If TrioFlex saves your team hours every week or you'd like to reach developers running multi-AI coding workflows daily, see **[SPONSORS.md](./SPONSORS.md)** for sponsorship tiers and contact info.
 
 ---
 

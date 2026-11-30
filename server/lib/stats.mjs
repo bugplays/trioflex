@@ -325,8 +325,8 @@ export function buildWorkstationStats(store, { range = '7d', nowMs = Date.now() 
 
   const todayKey = formatDayKey(nowMs, timeZone);
 
-  // 统计本地 Trioflex 每天的记录数与总时长，以及 ACC 每天的总轮数与总时长：
-  // 对历史天（非今天），按天对比两份来源，谁更完整就选用谁（避免某天仅在 Trioflex 跑了一小部分任务、却丢掉终端/其他机器在 ACC 里的全量记录），
+  // 统计本地 TrioFlex 每天的记录数与总时长，以及 ACC 每天的总轮数与总时长：
+  // 对历史天（非今天），按天对比两份来源，谁更完整就选用谁（避免某天仅在 TrioFlex 跑了一小部分任务、却丢掉终端/其他机器在 ACC 里的全量记录），
   // 且同一天严格二选一，绝不叠加双算。
   const localDaySummary = new Map();
   for (const r of allRecords) {

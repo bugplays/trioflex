@@ -153,7 +153,7 @@ export function assertMachineReachable(machine, { dataDir } = {}) {
     throw new Error(`无效的目标机器: ${machine}`);
   }
   if (machine === 'macbook' && !isLocalMachine('macbook')) {
-    throw new Error('MacBook 未开启远程登录，请在 MacBook 本机启动 Trioflex 服务以操作本机');
+    throw new Error('MacBook 未开启远程登录，请在 MacBook 本机启动 TrioFlex 服务以操作本机');
   }
   return target;
 }
