@@ -2,12 +2,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 import {
   RunLogTailer,
   launchDetachedRun,
   readRunCommands,
 } from '../detached-process.mjs';
-import { isLocalMachine, sendInterruptOnMachine } from '../env.mjs';
+import { isLocalMachine, sendInterruptOnMachine, spawnOnMachine } from '../env.mjs';
 import { updateClaudeRateLimitFromEvent } from '../quotas.mjs';
 
 /**
@@ -165,13 +166,75 @@ export function buildClaudeArgs({ mode = 'project', model = null, sessionId = nu
     }
     args.push('--append-system-prompt', CHAT_MODE_SYSTEM_PROMPT);
   }
-  if (model) {
+  if (model && model !== 'default') {
     args.push('--model', model);
   }
   if (sessionId) {
     args.push('--resume', sessionId);
   }
   return args;
+}
+
+export function listClaudeModels(machine, { dataDir } = {}) {
+  return new Promise((resolve, reject) => {
+    const args = [
+      '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
+      '--no-session-persistence', '--setting-sources', 'user',
+      '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
+      '--settings', '{"disableAllHooks":true}',
+    ];
+    const { child } = spawnOnMachine(machine, '/tmp', process.env.TRIO_CLAUDE_BIN || 'claude', args, { dataDir });
+    const lines = createInterface({ input: child.stdout });
+    const requestId = 'list-models';
+    let settled = false;
+    const finish = (error, models) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      lines.close();
+      child.stdin.end();
+      child.kill('SIGTERM');
+      if (error) {
+        reject(error);
+      } else {
+        resolve(models);
+      }
+    };
+    const timer = setTimeout(() => finish(new Error('Claude Code model list timed out')), 10_000);
+
+    child.stderr.resume();
+    child.stdin.on('error', () => finish(new Error('Could not query Claude Code models')));
+    child.on('error', (error) => finish(error));
+    child.on('close', () => finish(new Error('Claude Code exited before returning models')));
+    lines.on('line', (line) => {
+      let event;
+      try {
+        event = JSON.parse(line);
+      } catch {
+        return;
+      }
+      const response = event?.response;
+      if (event?.type !== 'control_response' || response?.request_id !== requestId) return;
+      const options = response.response?.models;
+      if (response.subtype !== 'success' || !Array.isArray(options)) {
+        finish(new Error('Claude Code did not return a model list'));
+        return;
+      }
+      const models = new Map();
+      for (const option of options) {
+        const id = typeof option?.value === 'string' ? option.value.trim() : '';
+        if (!id || id === 'default' || models.has(id)) continue;
+        const label = typeof option.displayName === 'string' ? option.displayName.trim() : '';
+        models.set(id, { id, label: label || id });
+      }
+      finish(null, [...models.values()]);
+    });
+
+    // Initialize without sending a user message or creating a saved session.
+    child.stdin.write(JSON.stringify({
+      type: 'control_request', request_id: requestId, request: { subtype: 'initialize' },
+    }) + '\n');
+  });
 }
 
 function inspectClaudeCommands(runDir) {

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadUserConfig } from './config.mjs';
@@ -181,6 +182,43 @@ export async function getProjectCatalog({ force = false, dataDir } = {}) {
   };
   cachedAt = now;
   return cachedCatalog;
+}
+
+/** 解析明确指定的项目路径，在新建会话时可先创建缺失的目录。 */
+export async function prepareProjectDirectory({ machine, projectPath, createMissing, dataDir }) {
+  const input = String(projectPath || '').trim();
+  if (!input || input.includes('\0')) throw new Error('请选择或填写有效的项目目录');
+  const target = assertMachineReachable(machine, { dataDir });
+
+  if (target.isLocal) {
+    const directory = path.resolve(input.replace(/^~(?=\/|$)/, () => os.homedir()));
+    try {
+      if (createMissing && fs.mkdirSync(directory, { recursive: true })) invalidateProjectCatalogCache();
+      if (fs.statSync(directory).isDirectory()) return directory;
+    } catch (error) {
+      if (!['ENOENT', 'EEXIST', 'ENOTDIR'].includes(error.code)) {
+        throw new Error(`无法准备项目目录：${directory}（${error.code || '未知错误'}）`);
+      }
+    }
+    throw new Error(`无法访问项目目录：${directory}（目录不存在或路径被文件占用）`);
+  }
+
+  const remotePath = input === '~' ? '"$HOME"'
+    : input.startsWith('~/') ? `"$HOME"/${shellQuote(input.slice(2))}`
+      : shellQuote(input);
+  // 用户路径是 shell 参数，先在目标机器展开家目录，再返回实际工作目录。
+  const result = await runShellOnMachine(machine, `
+    set -e
+    TARGET=${remotePath}
+    ${createMissing ? 'mkdir -p -- "$TARGET"' : ''}
+    cd -- "$TARGET"
+    pwd -P
+  `, { dataDir, timeoutMs: 12_000 });
+  if (result.code !== 0 || !result.stdout.startsWith('/') || result.stdout.includes('\n')) {
+    throw new Error(`无法在 ${machine} 上准备项目目录：${result.stderr || input}`);
+  }
+  if (createMissing) invalidateProjectCatalogCache();
+  return result.stdout;
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   atomicWriteJson,
   buildDetachedCommandSpec,
   isPidAlive,
+  launchDetachedRun,
   readExitInfo,
 } from '../server/lib/detached-process.mjs';
 import { detectLocalMachine } from '../server/lib/env.mjs';
@@ -33,6 +34,18 @@ async function waitFor(predicate, { timeoutMs = 6000, intervalMs = 40, label = '
   }
   throw new Error(`等待超时: ${label}`);
 }
+
+test('后台执行前报告失效的工作目录', async () => {
+  const dir = makeTmpDir();
+  try {
+    const cwd = path.join(dir, 'missing');
+    launchDetachedRun({ runDir: dir, machine: detectLocalMachine(), cwd, cmd: process.execPath, args: ['--version'] });
+    const result = await waitFor(() => readExitInfo(dir), { label: 'runner exit' });
+    assert.equal(result.error, `无法访问工作目录：${cwd}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test('install-studio-agent.sh 生成的 launchd plist 包含 AbandonProcessGroup=true', (t) => {
   const scriptPath = path.resolve(process.cwd(), 'scripts/install-studio-agent.sh');
@@ -252,6 +265,10 @@ test('Codex app-server 脱离进程跨服务重启存活并支持重启后 turn/
       if (msg.method === 'initialize') {
         emit({ id: msg.id, result: { ok: true } });
       } else if (msg.method === 'thread/start') {
+        if ('model' in msg.params) {
+          emit({ id: msg.id, error: { message: 'Expected Codex to select its own default model' } });
+          return;
+        }
         emit({ id: msg.id, result: { thread: { id: 'thr_survive_99' } } });
       } else if (msg.method === 'turn/start') {
         emit({ id: msg.id, result: { turn: { id: 'turn_survive_01' } } });

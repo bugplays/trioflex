@@ -1,6 +1,6 @@
-import { attachClaudeRun, startClaudeRun } from './drivers/claude.mjs';
-import { attachCodexRun, startCodexRun } from './drivers/codex.mjs';
-import { attachGeminiRun, startGeminiRun } from './drivers/gemini.mjs';
+import { attachClaudeRun, listClaudeModels, startClaudeRun } from './drivers/claude.mjs';
+import { attachCodexRun, listCodexModels, startCodexRun } from './drivers/codex.mjs';
+import { attachGeminiRun, listGeminiModels, startGeminiRun } from './drivers/gemini.mjs';
 import { startOpenAiCompatRun } from './drivers/openai-compat.mjs';
 import { DEFAULT_MODELS } from './store.mjs';
 
@@ -30,6 +30,7 @@ export function registerProvider(def) {
     supportsChatMode: def.supportsChatMode !== false,
     supportsResume: def.supportsResume !== false,
     defaultModels: Array.isArray(def.defaultModels) ? def.defaultModels : [],
+    listModels: typeof def.listModels === 'function' ? def.listModels : null,
     startRun: def.startRun,
     attachRun: typeof def.attachRun === 'function' ? def.attachRun : null,
   };
@@ -46,7 +47,7 @@ export function getProvider(id) {
 }
 
 export function listProviders() {
-  return [...registry.values()].map(({ startRun, attachRun, ...pub }) => pub);
+  return [...registry.values()].map(({ startRun, attachRun, listModels, ...pub }) => pub);
 }
 
 // 注册内置三家 CLI Provider
@@ -58,6 +59,7 @@ registerProvider({
   supportsChatMode: true,
   supportsResume: true,
   defaultModels: DEFAULT_MODELS.claude,
+  listModels: listClaudeModels,
   startRun: startClaudeRun,
   attachRun: attachClaudeRun,
 });
@@ -70,6 +72,7 @@ registerProvider({
   supportsChatMode: true,
   supportsResume: true,
   defaultModels: DEFAULT_MODELS.gemini,
+  listModels: listGeminiModels,
   startRun: startGeminiRun,
   attachRun: attachGeminiRun,
 });
@@ -82,6 +85,7 @@ registerProvider({
   supportsChatMode: true,
   supportsResume: true,
   defaultModels: DEFAULT_MODELS.codex,
+  listModels: listCodexModels,
   startRun: startCodexRun,
   attachRun: attachCodexRun,
 });

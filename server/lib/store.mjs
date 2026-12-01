@@ -13,20 +13,13 @@ function isValidMachineKey(m) {
 
 export const DEFAULT_MODELS = {
   claude: [
-    { id: 'sonnet', label: 'Claude Sonnet（均衡）' },
-    { id: 'opus', label: 'Claude Opus（深度）' },
-    { id: 'fable', label: 'Claude Fable（最新）' },
+    { id: 'default', label: '使用 Claude Code 默认模型' },
   ],
   gemini: [
-    { id: 'gemini-4-neon-medium', label: 'Gemini 4 Neon（日常）' },
-    { id: 'gemini-4-neon-high', label: 'Gemini 4 Neon High（攻坚）' },
-    { id: 'gemini-4-carbon-high', label: 'Gemini 4 Carbon High（深度）' },
-    { id: 'gemini-4-hydrogen-medium', label: 'Gemini 4 Hydrogen（快跑）' },
+    { id: 'default', label: '使用 Antigravity CLI 默认模型' },
   ],
   codex: [
-    { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol（日常）' },
-    { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra（深度）' },
-    { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra（轻量）' },
+    { id: 'default', label: '使用 Codex 默认模型' },
   ],
   custom: [],
 };

@@ -247,8 +247,8 @@ export function buildLocalEnv(envExtra = {}) {
  * 统一在目标机器（本机直接 spawn，远端经 ssh）启动 CLI 进程
  * 远端会在 stderr 首行输出 __TRIO_REMOTE_PID__=<pid>，供精准 SIGINT 中断使用
  */
-export function spawnOnMachine(machine, cwd, cmd, args, { envExtra = {}, stdinMode = 'pipe' } = {}) {
-  const target = assertMachineReachable(machine);
+export function spawnOnMachine(machine, cwd, cmd, args, { dataDir, envExtra = {}, stdinMode = 'pipe' } = {}) {
+  const target = assertMachineReachable(machine, { dataDir });
   if (target.isLocal) {
     const child = spawn(cmd, args, {
       cwd,
@@ -320,11 +320,11 @@ export function sendInterruptOnMachine(machine, child, remotePid) {
 /**
  * 在目标机器执行短命令并返回 stdout/stderr
  */
-export function runShellOnMachine(machine, script, { timeoutMs = 20_000, input = null } = {}) {
+export function runShellOnMachine(machine, script, { dataDir, timeoutMs = 20_000, input = null } = {}) {
   return new Promise((resolve, reject) => {
     let target;
     try {
-      target = assertMachineReachable(machine);
+      target = assertMachineReachable(machine, { dataDir });
     } catch (err) {
       reject(err);
       return;

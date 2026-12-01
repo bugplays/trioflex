@@ -328,6 +328,7 @@ test('Claude 限额事件持久化且普通 allowed 事件不会覆盖已有百�
 
 test('纯聊天（Chat）模式下 Claude 与 Gemini 驱动参数只对话不动文件', () => {
   const cNoAtt = buildClaudeArgs({ mode: 'chat', model: 'sonnet', hasAttachments: false });
+  assert.equal(cNoAtt[cNoAtt.indexOf('--model') + 1], 'sonnet');
   assert.ok(cNoAtt.includes('--permission-mode'));
   assert.equal(cNoAtt[cNoAtt.indexOf('--permission-mode') + 1], 'plan');
   assert.equal(cNoAtt[cNoAtt.indexOf('--tools') + 1], '');
@@ -337,12 +338,16 @@ test('纯聊天（Chat）模式下 Claude 与 Gemini 驱动参数只对话不动
   assert.equal(cWithAtt[cWithAtt.indexOf('--tools') + 1], 'Read');
 
   const cProj = buildClaudeArgs({ mode: 'project' });
+  assert.equal(buildClaudeArgs({ mode: 'chat', model: 'default' }).includes('--model'), false);
   assert.equal(cProj[cProj.indexOf('--permission-mode') + 1], 'acceptEdits');
   assert.equal(cProj.includes('--tools'), false);
 
   const gFirst = buildGeminiArgs({ mode: 'chat', prompt: '你好' });
   assert.equal(gFirst[gFirst.indexOf('--mode') + 1], 'plan');
   assert.ok(gFirst[gFirst.indexOf('-p') + 1].includes('纯聊天模式'));
+  assert.equal(buildGeminiArgs({ model: 'default' }).includes('--model'), false);
+  const gSelected = buildGeminiArgs({ model: 'gemini-from-cli' });
+  assert.equal(gSelected[gSelected.indexOf('--model') + 1], 'gemini-from-cli');
 
   const gResume = buildGeminiArgs({ mode: 'chat', sessionId: 'conv-1', prompt: '继续' });
   assert.equal(gResume[gResume.indexOf('--mode') + 1], 'plan');

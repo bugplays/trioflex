@@ -3,9 +3,9 @@ import { escapeHtml, renderMarkdown } from './markdown.js';
 import { extractNextStepSuggestions } from './suggestions.js';
 
 const PROVIDER_META = {
-  claude: { name: 'Claude', short: 'C', shortcut: '⌘1' },
-  gemini: { name: 'Gemini', short: 'G', shortcut: '⌘2' },
-  codex: { name: 'Codex', short: 'X', shortcut: '⌘3' },
+  claude: { name: 'Claude', cli: 'Claude Code', short: 'C', shortcut: '⌘1' },
+  gemini: { name: 'Gemini', cli: 'Antigravity CLI', short: 'G', shortcut: '⌘2' },
+  codex: { name: 'Codex', cli: 'Codex', short: 'X', shortcut: '⌘3' },
   custom: { name: '自定义 AI', short: 'A', shortcut: '⌘4' },
 };
 
@@ -30,6 +30,7 @@ const app = {
   localMachine: 'studio',
   availableMachines: ['studio', 'mini'],
   models: { claude: [], gemini: [], codex: [], custom: [] },
+  cliModelLists: new Map(),
   state: null,
   quotas: {},
   catalog: { studio: [], mini: [], macbook: [], accAssignments: [] },
@@ -758,6 +759,7 @@ function syncMachineSegments() {
     (m) => {
       app.newTabMachine = m;
       renderNewTabMachineSeg();
+      populateNewTabModels(els.newTabProvider.value);
       if (app.newTabMode === 'project') {
         populateNewTabProjects(els.newTabProvider.value, app.newTabMachine);
         updateQuickProjectPreview();
@@ -2424,7 +2426,6 @@ function renderColumnMeta(colKey) {
   }
   bar.classList.remove('hidden');
   const isEn = getActiveLang() === 'en';
-  const models = app.models[tab.provider] || [];
   const sessionShort = tab.sessionId ? tab.sessionId.slice(0, 8) : (isEn ? 'New' : '未建会话');
   const leftBadge = isMachineView()
     ? `<span class="tab-provider ${tab.provider}">${PROVIDER_META[tab.provider].name}</span>`
@@ -2441,12 +2442,7 @@ function renderColumnMeta(colKey) {
       ${leftMetaHtml}
     </div>
     <div class="tab-meta-right">
-      <select class="mini-select" data-model-select="${colKey}" title="${isEn ? 'Switch model' : '切换模型'}">
-        ${models.map((m) => {
-          const dispLabel = isEn ? String(m.label || '').replace(/（[^）]*）/g, '').trim() : m.label;
-          return `<option value="${escapeHtml(m.id)}"${m.id === tab.model ? ' selected' : ''}>${escapeHtml(dispLabel)}</option>`;
-        }).join('')}
-      </select>
+      <select class="mini-select" data-model-select="${colKey}" title="${isEn ? 'Switch model' : '切换模型'}"></select>
       ${
         (tab.sessions || []).length > 1
           ? `<select class="mini-select" data-session-select="${colKey}" title="切换该项目的历史会话">
@@ -2470,7 +2466,9 @@ function renderColumnMeta(colKey) {
     </div>
   `;
 
-  bar.querySelector(`[data-model-select="${colKey}"]`).onchange = async (e) => {
+  const modelSelect = bar.querySelector(`[data-model-select="${colKey}"]`);
+  populateModelSelect(modelSelect, tab.provider, tab.machine, tab.model, { compact: true });
+  modelSelect.onchange = async (e) => {
     const model = e.target.value;
     try {
       const res = await api(`/api/tabs/${tab.id}`, { method: 'PATCH', body: JSON.stringify({ model }) });
@@ -4963,6 +4961,7 @@ function applyNewTabMode(mode) {
     }
   } else {
     els.newTabPath.required = true;
+    if (!els.newTabPath.value.trim()) els.newTabAdvanced.open = true;
     els.newTabTitle.placeholder = '例如：trio';
     if (els.newTabTitle.value.trim() === '纯聊天') {
       const currentOptName = els.newTabProjectSelect.selectedOptions[0]?.dataset?.name || '';
@@ -5037,6 +5036,10 @@ async function loadNewTabSessionOptions() {
   const machine = app.newTabMachine;
   const projectPath = els.newTabPath.value.trim();
   if (!provider || !machine) return;
+  if (!projectPath) {
+    els.newTabSessionSelect.innerHTML = '<option value="">（开启全新会话）</option>';
+    return;
+  }
   els.newTabSessionSelect.innerHTML = '<option value="">正在查找最近历史会话…</option>';
   try {
     const qs = new URLSearchParams({ provider, machine, projectPath });
@@ -5066,11 +5069,61 @@ function renderNewTabMachineSeg() {
   });
 }
 
+function loadCliModels(provider, machine, source) {
+  const cached = app.cliModelLists.get(source);
+  if (cached && cached.expiresAt > Date.now()) return cached;
+
+  const result = { status: 'loading', models: [], expiresAt: Infinity };
+  result.pending = api(`/api/models/${encodeURIComponent(provider)}?machine=${encodeURIComponent(machine)}`)
+    .then(({ models }) => {
+      result.models = models;
+      result.status = 'ready';
+    })
+    .catch(() => {
+      result.status = 'unavailable';
+    })
+    .finally(() => {
+      result.expiresAt = Date.now() + 60_000;
+    });
+  app.cliModelLists.set(source, result);
+  return result;
+}
+
+function populateModelSelect(select, provider, machine, selected, { compact = false } = {}) {
+  const cli = PROVIDER_META[provider]?.cli;
+  const source = `${provider}:${machine}`;
+  const catalog = cli ? loadCliModels(provider, machine, source) : null;
+  select.dataset.modelSource = source;
+  const render = (value) => {
+    const models = catalog
+      ? [{ id: 'default', label: tr('models.default', { cli }) }, ...catalog.models]
+      : app.models[provider] || [];
+    if (catalog && value && !models.some((model) => model.id === value)) {
+      models.push({ id: value, label: tr('models.saved', { model: value }) });
+    }
+    const status = catalog && catalog.status !== 'ready' ? tr(`models.${catalog.status}`, { cli }) : '';
+    select.innerHTML = models.map(({ id, label }) => {
+      const display = !catalog && compact && getActiveLang() === 'en'
+        ? label.replace(/（[^）]*）/g, '').trim()
+        : label;
+      return `<option value="${escapeHtml(id)}"${id === value ? ' selected' : ''}>${escapeHtml(display)}</option>`;
+    }).join('') + (status ? `<option disabled>${escapeHtml(status)}</option>` : '');
+    select.title = catalog
+      ? status || tr('models.source', { cli })
+      : compact ? tr('models.switch') : '';
+  };
+  render(selected);
+  if (catalog?.status === 'loading') {
+    void catalog.pending.then(() => {
+      if (select.isConnected && select.dataset.modelSource === source && app.cliModelLists.get(source) === catalog) {
+        render(select.value);
+      }
+    });
+  }
+}
+
 function populateNewTabModels(provider) {
-  const list = app.models[provider] || [];
-  els.newTabModel.innerHTML = list
-    .map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.label)}</option>`)
-    .join('');
+  populateModelSelect(els.newTabModel, provider, app.newTabMachine);
 }
 
 function populateNewTabProjects(provider, machine) {
@@ -5094,7 +5147,8 @@ function populateNewTabProjects(provider, machine) {
     els.newTabPath.value = list[0].path;
     els.newTabTitle.value = list[0].name;
   } else {
-    els.newTabPath.value = app.config?.projectRoots?.[0] || '~/Projects';
+    els.newTabPath.value = '';
+    if (app.newTabMode === 'project') els.newTabAdvanced.open = true;
     els.newTabTitle.value = '';
   }
   updateNewTabPathPreview();
@@ -5209,13 +5263,7 @@ function openTabPropsModal(tab) {
   activePropsTabId = tab.id;
   els.tabPropsTitle.value = tab.title || '';
 
-  const models = app.models[tab.provider] || [];
-  els.tabPropsModel.innerHTML = models
-    .map(
-      (m) =>
-        `<option value="${escapeHtml(m.id)}"${m.id === tab.model ? ' selected' : ''}>${escapeHtml(m.label)}</option>`,
-    )
-    .join('');
+  populateModelSelect(els.tabPropsModel, tab.provider, tab.machine, tab.model);
 
   const createdStr = tab.createdAt
     ? new Date(tab.createdAt).toLocaleString('zh-CN', { hour12: false })
@@ -6695,6 +6743,10 @@ function bindGlobalEvents() {
   };
 
   els.btnRefreshQuotas.onclick = () => {
+    app.cliModelLists.clear();
+    for (const colKey of getColumnOrder()) {
+      if (PROVIDER_META[getActiveTab(colKey)?.provider]?.cli) renderColumnMeta(colKey);
+    }
     refreshCatalog(true);
     refreshQuotas(true);
   };
@@ -6790,6 +6842,7 @@ function bindGlobalEvents() {
     btn.onclick = () => {
       app.newTabMachine = btn.dataset.machine;
       renderNewTabMachineSeg();
+      populateNewTabModels(els.newTabProvider.value);
       if (app.newTabMode === 'project') {
         populateNewTabProjects(els.newTabProvider.value, app.newTabMachine);
         updateQuickProjectPreview();
@@ -6887,6 +6940,7 @@ function bindGlobalEvents() {
     e.preventDefault();
     const provider = els.newTabProvider.value;
     const isChat = app.newTabMode === 'chat';
+    const sessionId = isChat ? null : els.newTabSession.value.trim() || null;
     try {
       const res = await api('/api/tabs', {
         method: 'POST',
@@ -6895,9 +6949,10 @@ function bindGlobalEvents() {
           machine: app.newTabMachine,
           mode: app.newTabMode,
           projectPath: isChat ? '' : els.newTabPath.value.trim(),
+          createDirectory: !isChat && !sessionId,
           title: els.newTabTitle.value.trim() || (isChat ? '纯聊天' : ''),
           model: els.newTabModel.value || null,
-          sessionId: isChat ? null : els.newTabSession.value.trim() || null,
+          sessionId,
         }),
       });
       app.state = res.state;

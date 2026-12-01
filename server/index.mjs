@@ -24,16 +24,17 @@ import {
   formatCalgaryTime,
   getAvailableMachines,
   getMachineCatalog,
+  isLocalMachine,
   isValidMachineId,
   testSshMachineConnection,
 } from './lib/env.mjs';
 import { listRemoteSessions, loadSessionHistory } from './lib/history.mjs';
-import { createProjectOnMachine, getProjectCatalog, invalidateProjectCatalogCache } from './lib/projects.mjs';
-import { listProviders } from './lib/providers.mjs';
+import { createProjectOnMachine, getProjectCatalog, invalidateProjectCatalogCache, prepareProjectDirectory } from './lib/projects.mjs';
+import { getProvider, listProviders } from './lib/providers.mjs';
 import { configureQuotasStore, getQuotas } from './lib/quotas.mjs';
 import { RunManager } from './lib/run-manager.mjs';
 import { buildWorkstationStats } from './lib/stats.mjs';
-import { DEFAULT_MODELS, TrioStore } from './lib/store.mjs';
+import { DEFAULT_MODELS, PROVIDERS, TrioStore } from './lib/store.mjs';
 import { resolveLocalUploadPath, sanitizeUploadedAttachments, saveUploadedImage } from './lib/uploads.mjs';
 import { inspectMachinePath, readMachineFileRaw } from './lib/files.mjs';
 
@@ -325,6 +326,22 @@ export function createTrioApp({ dataDir, enableWatcher = true } = {}) {
         });
       }
 
+      const modelsMatch = pathname.match(/^\/api\/models\/([a-z0-9_-]+)$/);
+      if (method === 'GET' && modelsMatch) {
+        const provider = getProvider(modelsMatch[1]);
+        if (!provider?.listModels) return sendJson(res, 404, { error: 'Model discovery is unavailable for this provider' });
+        const machine = url.searchParams.get('machine') || detectLocalMachine();
+        if (!isValidMachineId(machine, { dataDir: store.dataDir })) {
+          return sendJson(res, 400, { error: 'Invalid machine' });
+        }
+        try {
+          const models = await provider.listModels(machine, { dataDir: store.dataDir });
+          return sendJson(res, 200, { models });
+        } catch {
+          return sendJson(res, 503, { error: 'Could not query CLI models on the selected machine' });
+        }
+      }
+
       if (method === 'PATCH' && pathname === '/api/config') {
         const body = await readJsonBody(req);
         const config = saveUserConfig(body, { dataDir: store.dataDir });
@@ -514,6 +531,19 @@ export function createTrioApp({ dataDir, enableWatcher = true } = {}) {
       // 创建项目 Tab（若绑定了已有 sessionId，自动尝试载入历史对话记录）
       if (method === 'POST' && pathname === '/api/tabs') {
         const body = await readJsonBody(req);
+        const createMissing = body?.createDirectory === true && !body.sessionId;
+        if (body?.mode !== 'chat' && body?.provider !== 'custom' && (createMissing || isLocalMachine(body?.machine))) {
+          if (!PROVIDERS.includes(body.provider) || !isValidMachineId(body.machine, { dataDir: store.dataDir })) {
+            return sendJson(res, 400, { error: '无效的 AI 或目标机器' });
+          }
+          try {
+            body.projectPath = await prepareProjectDirectory({
+              machine: body.machine, projectPath: body.projectPath, createMissing, dataDir: store.dataDir,
+            });
+          } catch (err) {
+            return sendJson(res, 400, { error: err.message });
+          }
+        }
         const tab = store.createTab(body);
         let importedCount = 0;
         if (tab.sessionId) {

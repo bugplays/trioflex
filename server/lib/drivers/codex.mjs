@@ -2,11 +2,90 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 import {
   RunLogTailer,
   launchDetachedRun,
   readRunCommands,
 } from '../detached-process.mjs';
+import { spawnOnMachine } from '../env.mjs';
+
+async function withCodexAppServer(machine, query, { dataDir, timeoutMs = 15_000, command = 'codex' } = {}) {
+  const { child } = spawnOnMachine(machine, '/tmp', command, ['app-server'], { dataDir });
+  const lines = createInterface({ input: child.stdout });
+  let nextId = 1;
+  let pending;
+  let failure;
+
+  const fail = (error) => {
+    failure ??= error;
+    pending?.reject(failure);
+    pending = null;
+  };
+  const timer = setTimeout(() => fail(new Error('Codex app-server 查询超时')), timeoutMs);
+  const send = (message) => child.stdin.write(JSON.stringify(message) + '\n');
+  const request = (method, params) => new Promise((resolve, reject) => {
+    if (failure) return reject(failure);
+    const id = nextId++;
+    pending = { id, resolve, reject };
+    send({ id, method, params });
+  });
+
+  child.stderr.resume();
+  child.stdin.on('error', fail);
+  child.on('error', fail);
+  child.on('close', () => fail(new Error('Codex app-server 提前退出')));
+  lines.on('line', (line) => {
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (!pending || message?.id !== pending.id) return;
+    const { resolve, reject } = pending;
+    pending = null;
+    if (message.error) reject(new Error(message.error.message || 'Codex app-server 查询失败'));
+    else resolve(message.result);
+  });
+
+  try {
+    await request('initialize', { clientInfo: { name: 'trioflex', title: 'TrioFlex', version: '1.0.0' } });
+    send({ method: 'initialized' });
+    return await query(request);
+  } finally {
+    clearTimeout(timer);
+    lines.close();
+    child.stdin.end();
+    child.kill('SIGTERM');
+  }
+}
+
+export function codexRpcOnce(machine, method, params, timeoutMs) {
+  return withCodexAppServer(machine, (request) => request(method, params), { timeoutMs });
+}
+
+export function listCodexModels(machine, { dataDir } = {}) {
+  return withCodexAppServer(machine, async (request) => {
+    const models = new Map();
+    const seenCursors = new Set();
+    let cursor = null;
+    do {
+      const page = await request('model/list', { limit: 100, includeHidden: false, cursor });
+      if (!Array.isArray(page?.data)) throw new Error('Codex app-server 未返回模型列表');
+      for (const item of page.data) {
+        const id = typeof item?.model === 'string' ? item.model.trim() : '';
+        if (!id || id === 'default' || item.hidden || models.has(id)) continue;
+        const label = typeof item.displayName === 'string' ? item.displayName.trim() : '';
+        models.set(id, { id, label: label || id });
+      }
+      cursor = page.nextCursor;
+      if (cursor && seenCursors.has(cursor)) throw new Error('Codex app-server 重复返回模型分页游标');
+      if (cursor) seenCursors.add(cursor);
+    } while (cursor);
+    return [...models.values()];
+  }, { dataDir, command: process.env.TRIO_CODEX_BIN || 'codex' });
+}
 
 /**
  * 解析 Codex app-server 单条通知，转换为统一的 Trio 渲染事件
@@ -492,6 +571,7 @@ export function startCodexRun({
   callbacks,
 }) {
   const isChat = mode === 'chat';
+  const selectedModel = model === 'default' ? null : model;
   const effectiveApprovalPolicy = isChat ? 'never' : approvalPolicy;
   const effectiveSandbox = isChat ? 'read-only' : 'workspace-write';
   const effectiveRunDir = runDir || fs.mkdtempSync(path.join(os.tmpdir(), 'trio-codex-'));
@@ -526,7 +606,7 @@ export function startCodexRun({
             const res = await request('thread/resume', {
               threadId: tid,
               cwd,
-              ...(model ? { model } : {}),
+              ...(selectedModel ? { model: selectedModel } : {}),
               approvalPolicy: effectiveApprovalPolicy,
               sandbox: effectiveSandbox,
             });
@@ -534,7 +614,7 @@ export function startCodexRun({
           } else {
             const res = await request('thread/start', {
               cwd,
-              ...(model ? { model } : {}),
+              ...(selectedModel ? { model: selectedModel } : {}),
               approvalPolicy: effectiveApprovalPolicy,
               sandbox: effectiveSandbox,
             });

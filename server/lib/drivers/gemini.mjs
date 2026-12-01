@@ -6,7 +6,7 @@ import {
   launchDetachedRun,
   readRunCommands,
 } from '../detached-process.mjs';
-import { isLocalMachine, sendInterruptOnMachine } from '../env.mjs';
+import { isLocalMachine, runShellOnMachine, sendInterruptOnMachine, shellQuote } from '../env.mjs';
 import { buildPromptWithAttachments } from './claude.mjs';
 
 /**
@@ -86,13 +86,29 @@ export function extractSilentGeminiFailure(stderr = '') {
   return null;
 }
 
+export async function listGeminiModels(machine, { dataDir } = {}) {
+  const command = shellQuote(process.env.TRIO_GEMINI_BIN || 'agy');
+  const result = await runShellOnMachine(machine, `${command} models`, { dataDir, timeoutMs: 15_000 });
+  if (result.code !== 0) throw new Error('Antigravity CLI 未能列出模型');
+
+  const models = new Map();
+  for (const line of result.stdout.split(/\r?\n/)) {
+    const match = line.trim().match(/^([\w][\w./:-]*)(?:\t+| {2,})(\S.*)$/);
+    if (!match) continue;
+    const [, id, label] = match;
+    if (id !== 'default' && !models.has(id)) models.set(id, { id, label });
+  }
+  if (!models.size && result.stdout) throw new Error('无法解析 Antigravity CLI 模型列表');
+  return [...models.values()];
+}
+
 export function buildGeminiArgs({ mode = 'project', model = null, sessionId = null, prompt = '' } = {}) {
   const isChat = mode === 'chat';
   const args = ['--output-format', 'stream-json', '--print-timeout', '30m'];
   if (isChat) {
     args.push('--mode', 'plan');
   }
-  if (model) {
+  if (model && model !== 'default') {
     args.push('--model', model);
   }
   if (sessionId) {

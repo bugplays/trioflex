@@ -1,5 +1,5 @@
-import readline from 'node:readline';
-import { formatCalgaryTime, runShellOnMachine, shellQuote, spawnOnMachine } from './env.mjs';
+import { codexRpcOnce } from './drivers/codex.mjs';
+import { formatCalgaryTime, runShellOnMachine, shellQuote } from './env.mjs';
 
 /**
  * 清理 Gemini USER_INPUT 中的 <USER_REQUEST> 标签包裹
@@ -214,61 +214,6 @@ export function parseCodexThreadTurns(thread) {
     }
   }
   return messages;
-}
-
-/**
- * 调一次临时 codex app-server 执行单条 JSON-RPC 查询（list / read）
- */
-function codexRpcOnce(machine, method, params, timeoutMs = 15_000) {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const { child } = spawnOnMachine(machine, '/tmp', 'codex', ['app-server'], { stdinMode: 'pipe' });
-    const finish = (err, val) => {
-      if (settled) return;
-      settled = true;
-      try {
-        child.kill('SIGTERM');
-      } catch {}
-      if (err) reject(err);
-      else resolve(val);
-    };
-    const timer = setTimeout(() => finish(new Error(`Codex ${method} 超时`)), timeoutMs);
-    const send = (obj) => {
-      try {
-        child.stdin.write(JSON.stringify(obj) + '\n');
-      } catch {}
-    };
-    const rl = readline.createInterface({ input: child.stdout });
-    rl.on('line', (line) => {
-      let msg;
-      try {
-        msg = JSON.parse(line);
-      } catch {
-        return;
-      }
-      if (msg.id === 1) {
-        send({ method: 'initialized' });
-        send({ id: 2, method, params });
-      } else if (msg.id === 2) {
-        clearTimeout(timer);
-        if (msg.error) finish(new Error(msg.error.message || JSON.stringify(msg.error)));
-        else finish(null, msg.result);
-      }
-    });
-    child.on('error', (err) => {
-      clearTimeout(timer);
-      finish(err);
-    });
-    child.on('close', () => {
-      clearTimeout(timer);
-      finish(new Error('codex app-server 提前退出'));
-    });
-    send({
-      id: 1,
-      method: 'initialize',
-      params: { clientInfo: { name: 'trio-history', title: 'Trio History', version: '1.0.0' } },
-    });
-  });
 }
 
 function encodeClaudeProjectDir(cwd) {

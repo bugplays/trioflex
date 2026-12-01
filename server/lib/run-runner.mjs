@@ -50,6 +50,13 @@ try {
   writeExitAndQuit({ error: `读取运行配置失败: ${err.message}` });
 }
 
+const cwd = spec.cwd || process.cwd();
+try {
+  if (!fs.statSync(cwd).isDirectory()) throw new Error('Not a directory');
+} catch {
+  writeExitAndQuit({ error: `无法访问工作目录：${cwd}` });
+}
+
 let stdoutFd;
 let stderrFd;
 try {
@@ -67,7 +74,7 @@ const stdinMode = spec.stdinMode === 'ignore' ? 'ignore' : 'pipe';
 let child;
 try {
   child = spawn(spec.cmd, Array.isArray(spec.args) ? spec.args : [], {
-    cwd: spec.cwd || process.cwd(),
+    cwd,
     env: process.env,
     stdio: [stdinMode, stdoutFd, stderrFd],
   });
